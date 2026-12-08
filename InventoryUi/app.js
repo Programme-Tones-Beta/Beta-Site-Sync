@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id), C = StockCore;
 let state, token = null, editing = null, coordinates = null, signed = false, stream = null, scanner = null, pending = new Map();
 const hybrid = () => window.HybridWebView && typeof window.HybridWebView.SendRawMessage === 'function';
 const native = () => !!window.StockNative || !!hybrid();
-const demo = !native() && !location.pathname.startsWith('/workspace');
+const webWorkspace = !native() && location.pathname.startsWith('/workspace');
+const demo = !native() && (!webWorkspace || new URLSearchParams(location.search).get('mode') !== 'client');
 const copy = v => JSON.parse(JSON.stringify(v));
 const tell = s => { $('message').textContent = s; };
 const fail = e => tell(e.message || String(e));
@@ -146,7 +147,7 @@ $('import').onclick=async()=>{try{if(native()){const text=await callNative('impo
 $('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>20000000)throw Error('Import file exceeds 20 MB.');await importText(await f.text());}catch(e){fail(e);}finally{e.target.value='';}};
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{const v=Object.fromEntries(new FormData(e.target)),r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error('Sign-in failed. Check the email and password.');token=(await r.json()).accessToken;e.target.elements.password.value='';$('logout').hidden=false;await load();}catch(e){fail(e);}};
 $('register').onclick=async()=>{try{const f=$('loginForm'),v=Object.fromEntries(new FormData(f));if(!f.reportValidity())return;const r=await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error('Could not create account. Use a unique email and a password of at least 12 characters including upper/lower case, a number and a symbol.');tell('Account created. Sign in to open your private client inventory.');}catch(e){fail(e);}};
-$('logout').onclick=()=>{token=null;state=null;$('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('items').replaceChildren();$('records').replaceChildren();tell('Signed out.');};
+$('logout').onclick=()=>{if(webWorkspace){location.replace('/workspace/index.html');return;}token=null;state=null;$('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('items').replaceChildren();$('records').replaceChildren();tell('Signed out.');};
 $('storage').textContent=native()?'Private device workspace · share/export to transfer records':demo?'Local browser workspace · not a shared server · export a backup before clearing browser data':'Private client web workspace · saved to your signed-in account';
 if(!demo&&!native()){$('login').hidden=false;tell('Sign in to access your own inventory.');}else{try{await load();}catch(e){fail(e);}}
 })();
