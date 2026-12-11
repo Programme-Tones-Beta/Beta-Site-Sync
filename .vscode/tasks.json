@@ -24,6 +24,24 @@
 			"command": "clean",
 			"problemMatcher": [],
 			"detail": "CMake template clean task"
+		},
+		{
+			"type": "cmake",
+			"label": "CMake: build",
+			"command": "build",
+			"targets": [
+				"[N/A - Select Kit]"
+			],
+			"group": "build",
+			"problemMatcher": [],
+			"detail": "CMake template build task"
+		},
+		{
+			"type": "cmake",
+			"label": "CMake: package",
+			"command": "package",
+			"problemMatcher": [],
+			"detail": "CMake template package task"
 		}
 	]
 }
