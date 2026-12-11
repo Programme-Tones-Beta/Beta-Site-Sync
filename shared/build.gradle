@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 /*
  * Copyright (C) 2021 The Android Open Source Project
  *
@@ -20,13 +22,21 @@ plugins {
     id 'kotlin-kapt'
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+        optIn.add('kotlinx.coroutines.ExperimentalCoroutinesApi')
+    }
+}
+
 android {
     sourceSets.main.assets.srcDirs += rootProject.file("InventoryUi")
     buildFeatures {
         buildConfig true
         resValues true
+        viewBinding = true
     }
-    compileSdk 37
+    compileSdk = 37
     buildToolsVersion build_tools_version
 
     defaultConfig {
@@ -42,16 +52,21 @@ android {
             }
         }
         vectorDrawables.useSupportLibrary = true
+        versionName = androidx_test_runner_version
+        signingConfig = signingConfigs.debug
+        versionNameSuffix = androidx_test_runner_version
+        versionCode = 10
+        targetSdk = 36
+        multiDexEnabled = true
+        testFunctionalTest = true
+        testHandleProfiling = true
+        resourceConfigurations += [multidex_library_version]
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
         coreLibraryDesugaringEnabled true
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     buildTypes {
@@ -73,21 +88,14 @@ android {
     namespace 'com.example.android.trackr.shared'
     lint {
         lintConfig file('../lint.xml')
-        targetSdk 33
+        targetSdk 36
     }
-}
-
-tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
-    kotlinOptions {
-        freeCompilerArgs += [
-                '-Xopt-in=kotlinx.coroutines.ExperimentalCoroutinesApi',
-        ]
-    }
+    ndkVersion = '30.0.16248370'
 }
 
 dependencies {
     implementation libs.core.ktx
-    implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
+
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:$desugar_jdk_version"
 
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
