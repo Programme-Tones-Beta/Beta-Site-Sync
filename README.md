@@ -39,7 +39,7 @@ Copy .env.example to .env, set ADMIN_EMAIL and ADMIN_PASSWORD, then run:
 
     docker compose up --build -d
 
-Open http://localhost:8080 for local use. The compose service persists databases in
+Open <http://localhost:8080> for local use. The compose service persists databases in
 the sitesync-data volume. Put a trusted HTTPS reverse proxy in front of any remote
 deployment; the compose HTTP port is intended for local development.
 
