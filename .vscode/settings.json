@@ -6,7 +6,9 @@
     "cSpell.words": [
         "androidx",
         "gradlew",
+        "logcat",
         "maccatalyst",
-        "sitesync"
+        "sitesync",
+        "wwwroot"
     ]
 }

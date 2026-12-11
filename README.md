@@ -16,6 +16,10 @@ The Trackr sample's original accessibility documentation and attribution are
 preserved in [docs/Trackr.md](docs/Trackr.md). It uses different application IDs
 from SiteSync and is built by the Android/Gradle workflows.
 
+See [docs/PROJECT_FLOW.md](docs/PROJECT_FLOW.md) for architecture diagrams and
+USB run/debug steps, and [docs/BUILD_AND_PROBLEM_REPORT.md](docs/BUILD_AND_PROBLEM_REPORT.md)
+for verified problems, fixes, and the detailed build sequence.
+
 ## Run the web application
 
 Install the .NET 10 SDK selected by global.json.
