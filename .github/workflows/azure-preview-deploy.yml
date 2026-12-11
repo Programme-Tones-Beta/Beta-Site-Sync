@@ -1,7 +1,14 @@
 name: SiteSync customer preview deployment
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
+
+concurrency:
+  group: sitesync-azure-production
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -9,6 +16,7 @@ permissions:
 
 jobs:
   build-and-deploy:
+    if: github.ref == 'refs/heads/main'
     name: Build web and Android preview, then deploy
     runs-on: ubuntu-24.04
     steps:
