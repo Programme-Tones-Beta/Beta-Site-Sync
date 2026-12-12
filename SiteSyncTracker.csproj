@@ -21,8 +21,8 @@
 		<ApplicationId>com.sitesync.tracker</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.0.5</ApplicationDisplayVersion>
-		<ApplicationVersion>10</ApplicationVersion>
+		<ApplicationDisplayVersion>2.0.9</ApplicationDisplayVersion>
+		<ApplicationVersion>11</ApplicationVersion>
 		<AndroidUsesCleartextTraffic Condition="'$(Configuration)' == 'Debug'">true</AndroidUsesCleartextTraffic>
 		
 
@@ -72,4 +72,13 @@
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
 	</ItemGroup>
 
+	<!-- Keep the Store revision at zero and detect version drift on either build host. -->
+	<Target Name="CheckTrackerPackageVersion" BeforeTargets="PrepareForBuild">
+		<XmlPeek XmlInputPath="$(MSBuildProjectDirectory)/Platforms/Windows/Package.appxmanifest"
+		         Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version">
+			<Output TaskParameter="Result" PropertyName="TrackerMsixVersion" />
+		</XmlPeek>
+		<Error Condition="'$(TrackerMsixVersion)' != '$(ApplicationDisplayVersion).0'"
+		       Text="Set the Windows manifest version to $(ApplicationDisplayVersion).0 to match Tracker." />
+	</Target>
 </Project>
