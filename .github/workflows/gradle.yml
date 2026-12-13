@@ -33,6 +33,25 @@ jobs:
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582 # v4.0.0
 
+    - name: Trace Maven dependencies by Gradle configuration
+      run: |
+        cat > "$RUNNER_TEMP/trace.gradle" <<'EOF'
+        gradle.beforeProject { p ->
+            [p.buildscript.configurations, p.configurations].each { configs ->
+                configs.configureEach { c ->
+                    c.incoming.afterResolve { deps ->
+                        deps.resolutionResult.allComponents.each { node ->
+                            if (node.moduleVersion?.name in ['bcprov-jdk18on','bcpkix-jdk18on','bcutil-jdk18on','guava','jsoup','jdom2','commons-lang3','jose4j','httpclient']) {
+                                println "TRACE ${p.path} ${c.name} ${node.moduleVersion} via ${node.dependents.collect { it.from.moduleVersion }.unique().take(4)}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        EOF
+        ./gradlew -I "$RUNNER_TEMP/trace.gradle" buildEnvironment :app:dependencies :app-compose:dependencies :shared:dependencies > "$RUNNER_TEMP/graph.log"
+        grep '^TRACE ' "$RUNNER_TEMP/graph.log" | sort -u
     - name: Build with Gradle Wrapper
       run: ./gradlew build
 
