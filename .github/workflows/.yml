@@ -1,5 +1,7 @@
 - name: command-action
   uses: github/command@v2.0.3
+  - name: Qodana Scan
+  uses: JetBrains/qodana-action@v2026.3.2
 - name: SQLite Cloud - docs search
   # You may pin to the exact commit or the version.
   # uses: sqlitecloud/docsearch-action@f3c6771bfa8f770cd0ca621587a4bd8fe92e8049
