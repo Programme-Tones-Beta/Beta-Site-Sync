@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      kotlin:
+        patterns: ["org.jetbrains.kotlin:*"]
+  - package-ecosystem: "nuget"
+    directories:
+      - "/"
+      - "/Web"
+      - "/Web.Tests"
+      - "/SiteSyncTracker/VehicleServiceTool"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      entity-framework:
+        patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.AspNetCore.Identity.EntityFrameworkCore"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"

@@ -48,8 +48,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -105,7 +103,6 @@ private fun TasksContent(
     onSettingsClick: () -> Unit
 ) {
     val systemBars = WindowInsets.systemBars
-    var bottomBarHeight by remember { mutableStateOf(0) }
     Scaffold(
         modifier = Modifier.padding(
             systemBars.only(WindowInsetsSides.Top).asPaddingValues()
@@ -114,17 +111,16 @@ private fun TasksContent(
             TasksBottomBar(
                 onArchiveClick = onArchiveClick,
                 onSettingsClick = onSettingsClick,
-                modifier = Modifier.onSizeChanged { size -> bottomBarHeight = size.height }
             )
         },
         floatingActionButton = {
             AddTaskButton(onClick = onAddTaskClick)
         },
         isFloatingActionButtonDocked = true
-    ) {
+    ) { innerPadding ->
         LazyColumn(
             contentPadding = PaddingValues(
-                bottom = with(LocalDensity.current) { bottomBarHeight.toDp() + 4.dp }
+                bottom = innerPadding.calculateBottomPadding() + 4.dp
             ),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
