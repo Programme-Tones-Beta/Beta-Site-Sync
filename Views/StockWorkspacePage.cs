@@ -34,6 +34,7 @@ public sealed class StockWorkspacePage : ContentPage
             var action=root.GetProperty("action").GetString();
             object? result=action switch
             {
+                "cloud"=>await CloudAsync(root.GetProperty("payload")),
                 "load"=>await _store.LoadAsync(),
                 "save"=>await _store.SaveAsync(root.GetProperty("payload").Deserialize<WorkspaceDocument>(WorkspaceRules.Json)!),
                 "location"=>await LocationAsync(),
@@ -47,6 +48,33 @@ public sealed class StockWorkspacePage : ContentPage
         }
         catch(Exception e) {await ReplyAsync(new {id,error=e.Message});}
     }
+    private static readonly HttpClient Cloud = new(new HttpClientHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false
+    }) { BaseAddress = new Uri("https://app.beta-tech-sync.cloud"), Timeout = TimeSpan.FromSeconds(60) };
+
+    private static async Task<object> CloudAsync(JsonElement input)
+    {
+        var operation = input.GetProperty("operation").GetString();
+        using var message = operation switch
+        {
+            "login" => new HttpRequestMessage(HttpMethod.Post, "/login"),
+            "load" => new HttpRequestMessage(HttpMethod.Get, "/api/workspace"),
+            "save" => new HttpRequestMessage(HttpMethod.Put, "/api/workspace"),
+            _ => throw new ArgumentException("Unknown workspace request.")
+        };
+        if (operation != "login")
+            message.Headers.Authorization = new("Bearer", input.GetProperty("token").GetString());
+        if (operation != "load")
+            message.Content = new StringContent(input.GetProperty("body").GetRawText(), System.Text.Encoding.UTF8, "application/json");
+        using var response = await Cloud.SendAsync(message);
+        var status = (int)response.StatusCode;
+        if (status != 200) return new { status };
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (operation == "login") return new { status, data = new { accessToken = json.RootElement.GetProperty("accessToken").GetString() } };
+        return new { status, data = json.RootElement.Clone() };
+    }
+
     private Task ReplyAsync(object response)=>MainThread.InvokeOnMainThreadAsync(async ()=>
         await _web.EvaluateJavaScriptAsync("window.stockNativeResult("+JsonSerializer.Serialize(response,WorkspaceRules.Json)+");"));
     private static async Task<Coordinates> LocationAsync()

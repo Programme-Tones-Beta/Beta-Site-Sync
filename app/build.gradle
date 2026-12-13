@@ -22,6 +22,11 @@ plugins {
     id 'androidx.navigation.safeargs.kotlin'
 }
 
+// Both Android implementations use the same Play package ID.
+def trackerProject = new groovy.xml.XmlSlurper().parseText(
+    providers.fileContents(rootProject.layout.projectDirectory.file("SiteSyncTracker.csproj")).asText.get()
+)
+
 android {
     compileSdk = 37
 
@@ -34,8 +39,8 @@ android {
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables.useSupportLibrary = true
-        versionCode = 10
-        versionName = '2.0.9'
+        versionCode = trackerProject.PropertyGroup.ApplicationVersion.text().toInteger()
+        versionName = trackerProject.PropertyGroup.ApplicationDisplayVersion.text()
         signingConfig = signingConfigs.debug
         testFunctionalTest = true
         testHandleProfiling = true

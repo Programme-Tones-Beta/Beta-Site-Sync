@@ -19,3 +19,40 @@ test('MAUI entry includes the supported framework bridge before inventory startu
  assert.ok(html.indexOf('_framework/hybridwebview.js')<html.indexOf('app.js'));
  assert.equal(html.replace('<script src="_framework/hybridwebview.js"></script>',''),fs.readFileSync(path.join(root,'index.html'),'utf8'));
 });
+test('device additions preserve independent cloud lines and retry without duplicating signed stock',()=>{
+ const cloud=doc(),local=doc();
+ cloud.revision=9; cloud.items.push({...item(),sku:'CLOUD'});
+ local.items.push({...item(),sku:'DEVICE'});local.movements.push(movement());
+ const before=JSON.stringify([cloud,local]);
+ const plan=C.planAdditions(cloud,local);
+ assert.equal(plan.items,1);assert.equal(plan.movements,1);
+ assert.equal(plan.document.revision,9);
+ assert.deepEqual(plan.document.items.map(i=>i.sku),['BOLT-1','CLOUD','DEVICE']);
+ assert.equal(JSON.stringify([cloud,local]),before);
+ const saved=structuredClone(plan.document);saved.revision++;
+ saved.movements[0].recordedAt='2030-01-01T00:00:00Z';
+ const retry=C.planAdditions(saved,local);
+ assert.equal(retry.movements,0);assert.equal(retry.items,0);
+ assert.deepEqual(retry.document,saved);
+ assert.equal(C.balances(saved)['BOLT-1'],3);
+});
+test('conflicting SKUs or movement IDs block the whole transfer',()=>{
+ const cloud=doc(),local=doc();
+ local.items.push({...item(),sku:'EXTRA'});local.items[0].openingQuantity=6;
+ assert.throws(()=>C.planAdditions(cloud,local),/conflicting/);
+ assert.equal(cloud.items.length,1);
+ local.items[0]=item();cloud.movements.push(movement());
+ local.movements.push({...cloud.movements[0],quantity:1});
+ assert.throws(()=>C.planAdditions(cloud,local),/conflicting/);
+ assert.equal(cloud.movements[0].quantity,2);
+});
+test('identical signed records are idempotent across JSON property orders',()=>{
+ const a=doc();a.movements.push(movement());
+ const b=structuredClone(a);b.movements[0]=Object.fromEntries(Object.entries(b.movements[0]).reverse());
+ assert.deepEqual(C.merge(a,b).document,a);
+});
+test('a combined issue that would overdraw stock is rejected',()=>{
+ const a=doc(),b=doc();
+ a.movements.push(movement({quantity:4}));b.movements.push(movement({id:'two'}));
+ assert.throws(()=>C.planAdditions(a,b),/Insufficient stock/);
+});

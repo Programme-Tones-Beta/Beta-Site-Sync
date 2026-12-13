@@ -12,17 +12,18 @@
 		<Nullable>enable</Nullable>
 
 		<!-- Keep unrelated nested sample projects out of this app's default SDK globs. -->
-		<DefaultItemExcludes>$(DefaultItemExcludes);App1\**;MauiApp1\**;SiteSync\**;Web\**;Web.Tests\**;JLR-Service-Help-Tool\**</DefaultItemExcludes>
+		<DefaultItemExcludes>$(DefaultItemExcludes);App1\**;MauiApp1\**;SiteSync\**;Web\**;Web.Tests\**;JLR-Service-Help-Tool\**;SiteSyncTracker\VehicleServiceTool\**</DefaultItemExcludes>
 
 		<!-- Display name -->
 		<ApplicationTitle>SiteSync Tracker</ApplicationTitle>
 
 		<!-- App Identifier -->
 		<ApplicationId>com.sitesync.tracker</ApplicationId>
+		<ApplicationId Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Tones-Beta-Apps.BetaSiteSync</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.0.5</ApplicationDisplayVersion>
-		<ApplicationVersion>10</ApplicationVersion>
+		<ApplicationDisplayVersion>2.0.9</ApplicationDisplayVersion>
+		<ApplicationVersion>11</ApplicationVersion>
 		<AndroidUsesCleartextTraffic Condition="'$(Configuration)' == 'Debug'">true</AndroidUsesCleartextTraffic>
 		
 
@@ -30,6 +31,9 @@
 		<WindowsPackageType Condition="'$(Configuration)' != 'Release'">None</WindowsPackageType>
 		<WindowsPackageType Condition="'$(Configuration)' == 'Release'">MSIX</WindowsPackageType>
 		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<!-- The Store supplies Windows App Runtime. Bundle .NET for clean Windows installations. -->
+		<WindowsAppSDKSelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' And '$(Configuration)' == 'Release'">false</WindowsAppSDKSelfContained>
+		<SelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' And '$(Configuration)' == 'Release'">true</SelfContained>
 		<AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
 		<GenerateAppxPackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GenerateAppxPackageOnBuild>
 
@@ -72,4 +76,13 @@
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
 	</ItemGroup>
 
+	<!-- Keep the Store revision at zero and detect version drift on either build host. -->
+	<Target Name="CheckTrackerPackageVersion" BeforeTargets="PrepareForBuild">
+		<XmlPeek XmlInputPath="$(MSBuildProjectDirectory)/Platforms/Windows/Package.appxmanifest"
+		         Query="/*[local-name()='Package']/*[local-name()='Identity']/@Version">
+			<Output TaskParameter="Result" PropertyName="TrackerMsixVersion" />
+		</XmlPeek>
+		<Error Condition="'$(TrackerMsixVersion)' != '$(ApplicationDisplayVersion).0'"
+		       Text="Set the Windows manifest version to $(ApplicationDisplayVersion).0 to match Tracker." />
+	</Target>
 </Project>

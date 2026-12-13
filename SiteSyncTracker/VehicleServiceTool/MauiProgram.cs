@@ -1,4 +1,6 @@
-namespace SiteSyncTracker;
+using Microsoft.Maui.Hosting;
+
+namespace VehicleServiceTool;
 
 public static class MauiProgram
 {
