@@ -30,6 +30,8 @@ jobs:
           QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
         with:
           # When pr-mode is set to true, Qodana analyzes only the files that have been changed
+          # Use Community for Android when Cloud credentials are unavailable.
+          args: ${{ env.QODANA_TOKEN == '' && '--linter,jetbrains/qodana-jvm-android:2026.3' || '' }}
           pr-mode: false
           use-caches: true
           post-pr-comment: ${{ github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
