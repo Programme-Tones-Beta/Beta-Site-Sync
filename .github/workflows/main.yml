@@ -1,0 +1,15 @@
+name: Validate Dependabot Config
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Dependabot Configuration
+        uses: chrisreddington/validate-dependabot@v0.0.1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
