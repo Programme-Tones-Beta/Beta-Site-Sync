@@ -24,23 +24,85 @@ function callNative(action, payload) {
   setTimeout(() => { if (pending.has(id)) { pending.delete(id); reject(Error('Action timed out. No change has been confirmed; reload before retrying.')); } },120000);
  });
 }
-async function request(path, method, body) {
- const r = await fetch(path,{method:method || 'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body === undefined ? undefined : JSON.stringify(body)});
- if (!r.ok) { let error; try { error=await r.json(); } catch {} throw Error(error && (error.detail || error.error) || (r.status === 401 ? 'Sign in again to continue.' : 'Request failed: '+r.status)); }
- return r.json();
+let busy=false, account='', generation=0, preview=null, refreshing=false, uncertain=false;
+async function cloud(operation, body, bearer=token) {
+ const login=operation==='login';
+ let status,data;
+ if(native()) {
+  ({status,data}=await callNative('cloud',{operation,body,token:bearer}));
+ } else {
+  const headers={'Content-Type':'application/json'};
+  if(!login) headers.Authorization='Bearer '+bearer;
+  const response=await fetch(login?'/login':'/api/workspace',{
+   method:login?'POST':operation==='save'?'PUT':'GET', headers, credentials:'omit',
+   cache:'no-store',redirect:'error',body:body===undefined?undefined:JSON.stringify(body)
+  });
+  status=response.status;
+  if(status===200)data=await response.json();
+ }
+ if(status===401) throw Error(login?'Check your email and password.':'Session expired. Sign out and sign in again.');
+ if(status===409) throw Error('Another device changed stock. Close the editor and reload before retrying.');
+ if(status!==200) throw Error('Cloud request failed ('+status+'). Check your connection and reload.');
+ if(login){if(!data.accessToken)throw Error('Sign-in failed.');return data.accessToken;}
+ C.validate(data);
+ return data;
+}
+async function exclusive(fn) {
+ if(busy)throw Error('A workspace action is already running.');
+ busy=true;generation++;
+ const sections=['workspace','login','connect','local','reviewSync'];
+ for(const id of sections)$(id).inert=true;
+ try{return await fn();}finally{
+  busy=false;
+  for(const id of sections)$(id).inert=false;
+ }
+}
+function statusLine(note='') {
+ $('storage').textContent=token?'Shared inventory · '+account:native()?'Device inventory · saved only on this device':demo?'Local browser inventory · export before clearing browser data':'Private client workspace';
+ $('syncStatus').textContent=token?(note||'Cloud revision '+state.revision+' · checked '+new Date().toLocaleTimeString()):'';
+ $('connect').hidden=!native()||!!token||!$('login').hidden;
+ $('local').hidden=!native()||!!token||$('login').hidden;
+ $('reviewSync').hidden=!native()||!token;
+ $('logout').hidden=!token;
+}
+function show(doc) {
+ C.validate(doc);state=doc;uncertain=false;
+ $('workspace').hidden=false;$('login').hidden=true;
+ render();statusLine();
+}
+async function refreshCloud() {
+ if(!token||busy||refreshing||uncertain||document.hidden||document.querySelector('dialog[open]'))return;
+ const epoch=generation;
+ refreshing=true;
+ try {
+  const latest=await cloud('load');
+  if(epoch!==generation||busy||document.querySelector('dialog[open]'))return;
+  if(latest.revision>state.revision) {show(latest);tell('Shared inventory updated.');}
+  else if(latest.revision<state.revision){
+   uncertain=true;statusLine('Older cloud revision detected. Export your view and check the account before reloading.');
+  }else statusLine();
+ } catch(e){if(epoch===generation)statusLine('Refresh failed. '+e.message);}
+ finally{refreshing=false;}
 }
 const adapter = {
  async load() {
+  if (token) return cloud('load');
   if (native()) return callNative('load');
-  if (!demo) return request('/api/workspace');
   const raw=localStorage.getItem('sitesync.workspace.v1');
   if(raw) return JSON.parse(raw);
   return {schema:1,revision:0,items:await (await fetch('catalog.json')).json(),movements:[]};
  },
  async save(next) {
   C.validate(next,state);
+  if (token) {
+   if(uncertain)throw Error('Reload and check the last save before making more changes.');
+   try {
+    const saved=await cloud('save',next);
+    if(saved.revision!==next.revision+1)throw Error('Unexpected cloud revision.');
+    return saved;
+   } catch(e){uncertain=true;statusLine('Reload to check the last save.');throw e;}
+  }
   if (native()) return callNative('save',next);
-  if (!demo) return request('/api/workspace','PUT',next);
   const current=localStorage.getItem('sitesync.workspace.v1');
   if(current && JSON.parse(current).revision !== next.revision) throw Error('Another tab changed this inventory. Reload.');
   const saved=copy(next);saved.revision++;
@@ -54,8 +116,12 @@ const adapter = {
   const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
 };
-async function save(next,msg) { state=await adapter.save(next);C.validate(state);render();tell(msg); }
-async function load() { state=await adapter.load();C.validate(state);$('workspace').hidden=false;$('login').hidden=true;render();tell('Ready. Saved changes stay in the workspace shown above.'); }
+async function save(next,msg) {
+ await exclusive(async()=>{show(await adapter.save(next));tell(msg);});
+}
+async function load() {
+ await exclusive(async()=>{show(await adapter.load());tell('Inventory loaded.');});
+}
 function button(text,fn) {const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=()=>Promise.resolve().then(fn).catch(fail);return b;}
 
 function receiptHtml(m) {
@@ -145,9 +211,56 @@ async function importText(text) {const trimmed=text.trim(),incoming=trimmed.star
 }
 $('import').onclick=async()=>{try{if(native()){const text=await callNative('import');if(text)await importText(text);}else $('file').click();}catch(e){fail(e);}};
 $('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>20000000)throw Error('Import file exceeds 20 MB.');await importText(await f.text());}catch(e){fail(e);}finally{e.target.value='';}};
-$('loginForm').onsubmit=async e=>{e.preventDefault();try{const v=Object.fromEntries(new FormData(e.target)),r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error('Sign-in failed. Check the email and password.');token=(await r.json()).accessToken;e.target.elements.password.value='';$('logout').hidden=false;await load();}catch(e){fail(e);}};
+$('connect').onclick=()=>{
+ if(busy)return;
+ $('workspace').hidden=true;$('login').hidden=false;$('register').hidden=true;statusLine();
+ tell('Use your website client account. Signing in leaves your device inventory unchanged.');
+};
+$('local').onclick=()=>{if(!busy)load().catch(fail);};
+$('loginForm').onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.target;
+ try{await exclusive(async()=>{
+  const credentials=Object.fromEntries(new FormData(form));
+  form.elements.password.value='';
+  const access=await cloud('login',credentials);
+  const doc=await cloud('load',undefined,access);
+  account=credentials.email;token=access;
+  show(doc);tell('Connected. Changes save to this account. Device inventory stays separate.');
+ });}catch(e){fail(e);}
+};
+$('reviewSync').onclick=()=>exclusive(async()=>{
+ if(!token||uncertain)throw Error('Reload shared inventory before comparing.');
+ const device=await callNative('load');
+ const current=await cloud('load');
+ show(current);
+ preview=C.planAdditions(current,device);
+ if(!preview.items&&!preview.movements){tell('No new device records to add.');return;}
+ $('syncSummary').textContent='Add '+preview.items+' stock lines and '+preview.movements+' signed records to '+account+' at revision '+current.revision+'?';
+ const additions=preview.document.items.slice(current.items.length).map(i=>i.sku+' · '+i.name+' · opening '+i.openingQuantity+' '+i.unit);
+ const receipts=preview.document.movements.slice(current.movements.length).map(m=>m.sku+' · '+m.kind+' '+m.quantity+' · '+m.reference);
+ $('syncDetails').replaceChildren(...additions.concat(receipts).map(text=>{
+  const li=document.createElement('li');li.textContent=text;return li;
+ }));
+ $('syncDialog').showModal();
+}).catch(fail);
+$('cancelSync').onclick=()=>{preview=null;$('syncDialog').close();};
+$('syncDialog').oncancel=()=>{preview=null;};
+$('applySync').onclick=async()=>{
+ if(busy||!preview||!token)return;
+ const next=preview.document;preview=null;$('syncDialog').close();
+ try{await save(next,'Device additions saved to the shared account.');}catch(e){fail(e);}
+};
 $('register').onclick=async()=>{try{const f=$('loginForm'),v=Object.fromEntries(new FormData(f));if(!f.reportValidity())return;const r=await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});if(!r.ok)throw Error('Could not create account. Use a unique email and a password of at least 12 characters including upper/lower case, a number and a symbol.');tell('Account created. Sign in to open your private client inventory.');}catch(e){fail(e);}};
-$('logout').onclick=()=>{if(webWorkspace){location.replace('/workspace/index.html');return;}token=null;state=null;$('workspace').hidden=true;$('login').hidden=false;$('logout').hidden=true;$('items').replaceChildren();$('records').replaceChildren();tell('Signed out.');};
-$('storage').textContent=native()?'Private device workspace · share/export to transfer records':demo?'Local browser workspace · not a shared server · export a backup before clearing browser data':'Private client web workspace · saved to your signed-in account';
-if(!demo&&!native()){$('login').hidden=false;tell('Sign in to access your own inventory.');}else{try{await load();}catch(e){fail(e);}}
+$('logout').onclick=()=>{
+ if(busy){tell('Wait for the current operation to finish.');return;}
+ generation++;token=null;state=null;preview=null;account='';
+ if(webWorkspace)location.replace('/workspace/index.html');
+ else location.reload();
+};
+setInterval(refreshCloud,30000);
+document.addEventListener('visibilitychange',refreshCloud);
+window.addEventListener('focus',refreshCloud);
+if(!demo&&!native()){$('login').hidden=false;statusLine();tell('Sign in to access your own inventory.');}
+else{statusLine();try{await load();}catch(e){fail(e);}}
 })();

@@ -10,19 +10,55 @@ namespace SiteSyncTracker.Web.Tests;
 
 public sealed class WorkspaceTests
 {
-    private static async Task<HttpClient> ClientAsync(TestApplicationFactory factory)
+    private static async Task<HttpClient> ClientAsync(TestApplicationFactory factory, string? account = null, bool register = true)
     {
         var client=factory.CreateClient(new WebApplicationFactoryClientOptions {AllowAutoRedirect=false});
-        var email=$"client-{Guid.NewGuid():N}@example.com";
+        var email=account ?? $"client-{Guid.NewGuid():N}@example.com";
         const string password="Strong-Client-Password-123!";
-        using var registration=await client.PostAsJsonAsync("/api/auth/register",new {email,password});
-        Assert.Equal(HttpStatusCode.Created,registration.StatusCode);
+        if (register)
+        {
+            using var registration=await client.PostAsJsonAsync("/api/auth/register",new {email,password});
+            Assert.Equal(HttpStatusCode.Created,registration.StatusCode);
+        }
         using var login=await client.PostAsJsonAsync("/login",new {email,password});
         Assert.Equal(HttpStatusCode.OK,login.StatusCode);
         var response=await login.Content.ReadFromJsonAsync<JsonElement>();
         client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",response.GetProperty("accessToken").GetString());
         return client;
     }
+    [Fact]
+    public async Task Three_independent_sessions_share_only_confirmed_changes()
+    {
+        using var factory = new TestApplicationFactory();
+        var email = $"sync-{Guid.NewGuid():N}@example.com";
+        using var phone = await ClientAsync(factory, email);
+        using var desktop = await ClientAsync(factory, email, register:false);
+        using var website = await ClientAsync(factory, email, register:false);
+        const string path = "/api/workspace";
+        var stale = (await website.GetFromJsonAsync<WorkspaceDocument>(path))!;
+        var first = (await phone.GetFromJsonAsync<WorkspaceDocument>(path))!;
+        first.Items.Add(new StockItem { Sku="PHONE-1", Name="Phone addition", Category="Test", OpeningQuantity=7 });
+        using var accepted = await phone.PutAsJsonAsync(path, first);
+        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
+        var next = (await desktop.GetFromJsonAsync<WorkspaceDocument>(path))!;
+        Assert.Equal(7, next.Items.Single(i=>i.Sku=="PHONE-1").OpeningQuantity);
+        next.Items.Add(new StockItem { Sku="DESKTOP-1", Name="Desktop addition", Category="Test" });
+        using var saved = await desktop.PutAsJsonAsync(path, next);
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        using var conflict = await website.PutAsJsonAsync(path, stale);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var current = (await website.GetFromJsonAsync<WorkspaceDocument>(path))!;
+        Assert.Equal(2, current.Revision);
+        Assert.Equal(stale.Items.Count + 2, current.Items.Count);
+        Assert.Contains(current.Items, i=>i.Sku=="PHONE-1");
+        Assert.Contains(current.Items, i=>i.Sku=="DESKTOP-1");
+        current.Items.Add(new StockItem { Sku="WEB-1", Name="Website addition", Category="Test" });
+        using var last = await website.PutAsJsonAsync(path, current);
+        Assert.Equal(HttpStatusCode.OK, last.StatusCode);
+        foreach (var client in new[]{phone, desktop})
+            Assert.Contains((await client.GetFromJsonAsync<WorkspaceDocument>(path))!.Items, i=>i.Sku=="WEB-1");
+    }
+
     [Fact]
     public async Task Client_can_add_own_stock_without_exposing_it_to_another_client()
     {

@@ -93,11 +93,34 @@
     }
     for (const m of incoming.movements) {
       const existing = next.movements.find(v => v.id === m.id);
-      if (existing && JSON.stringify(existing) !== stable(m)) throw Error('A signed record ID conflicts with this backup.');
+      if (existing && stable(existing) !== stable(m)) throw Error('A signed record ID conflicts with this backup.');
       if (!existing) next.movements.push(m);
     }
     validate(next, doc);
     return { document: next, added: added, skipped: skipped };
   }
-  return { validate: validate, balances: balances, csv: csv, parseCsv: parseCsv, merge: merge, round: round };
+  // The API stamps recordedAt on acceptance. A retry keeps the original cloud record.
+  function planAdditions(cloud, local) {
+    validate(cloud);
+    validate(local);
+    const bySku = new Map(cloud.items.map(i => [i.sku.toLowerCase(), i]));
+    const byId = new Map(cloud.movements.map(m => [m.id, m]));
+    const items = [], movements = [], conflicts = [];
+    for (const item of local.items) {
+      const prior = bySku.get(item.sku.toLowerCase());
+      if (!prior) items.push(item);
+      else if (stable(prior) !== stable(item)) conflicts.push(item.sku);
+    }
+    const identity = m => stable({...m, recordedAt: undefined, occurredAt: Date.parse(m.occurredAt)});
+    for (const m of local.movements) {
+      const prior = byId.get(m.id);
+      if (!prior) movements.push(m);
+      else if (identity(prior) !== identity(m)) conflicts.push(m.sku + ' / ' + m.id);
+    }
+    if (conflicts.length) throw Error('No changes made. Review ' + conflicts.length + ' conflicting records: ' + conflicts.slice(0,8).join(', '));
+    const document = {...cloud, items: cloud.items.concat(items), movements: cloud.movements.concat(movements)};
+    validate(document, cloud);
+    return {document, items: items.length, movements: movements.length};
+  }
+  return { planAdditions, validate: validate, balances: balances, csv: csv, parseCsv: parseCsv, merge: merge, round: round };
 });

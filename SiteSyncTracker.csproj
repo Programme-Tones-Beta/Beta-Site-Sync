@@ -19,6 +19,7 @@
 
 		<!-- App Identifier -->
 		<ApplicationId>com.sitesync.tracker</ApplicationId>
+		<ApplicationId Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Tones-Beta-Apps.BetaSiteSync</ApplicationId>
 
 		<!-- Versions -->
 		<ApplicationDisplayVersion>2.0.9</ApplicationDisplayVersion>
@@ -30,6 +31,9 @@
 		<WindowsPackageType Condition="'$(Configuration)' != 'Release'">None</WindowsPackageType>
 		<WindowsPackageType Condition="'$(Configuration)' == 'Release'">MSIX</WindowsPackageType>
 		<WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+		<!-- The Store supplies Windows App Runtime. Bundle .NET for clean Windows installations. -->
+		<WindowsAppSDKSelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' And '$(Configuration)' == 'Release'">false</WindowsAppSDKSelfContained>
+		<SelfContained Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' And '$(Configuration)' == 'Release'">true</SelfContained>
 		<AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
 		<GenerateAppxPackageOnBuild Condition="'$(Configuration)' == 'Release'">true</GenerateAppxPackageOnBuild>
 

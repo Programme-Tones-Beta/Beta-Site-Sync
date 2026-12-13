@@ -74,6 +74,44 @@ class StockWorkspaceActivity : Activity(), NfcAdapter.ReaderCallback {
         if(error!=null)response.put("error",error) else response.put("value",value?:JSONObject.NULL)
         runOnUiThread { if(!isFinishing)web.evaluateJavascript("window.stockNativeResult("+response.toString()+");",null) }
     }
+    // JavascriptInterface callbacks run on the WebView's bridge thread.
+    private fun cloud(input: JSONObject): JSONObject {
+        val action = input.getString("operation")
+        val method = when (action) {
+            "login" -> "POST"
+            "load" -> "GET"
+            "save" -> "PUT"
+            else -> error("Unknown workspace request.")
+        }
+        val path = if (action == "login") "/login" else "/api/workspace"
+        val url = java.net.URL("https://app.beta-tech-sync.cloud" + path)
+        val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 15000
+            connection.readTimeout = 45000
+            connection.requestMethod = method
+            if (action != "login") connection.setRequestProperty("Authorization", "Bearer " + input.getString("token"))
+            if (method != "GET") {
+                val bytes = input.getJSONObject("body").toString().toByteArray(Charsets.UTF_8)
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setFixedLengthStreamingMode(bytes.size)
+                connection.outputStream.use { it.write(bytes) }
+            }
+            val status = connection.responseCode
+            val result = JSONObject().put("status", status)
+            if (status == 200) {
+                val data = JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+                result.put("data", if (action == "login") JSONObject().put("accessToken", data.getString("accessToken")) else data)
+            }
+            return result
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     inner class Bridge {
         @JavascriptInterface fun postMessage(message:String) {
             var id=""
@@ -81,6 +119,7 @@ class StockWorkspaceActivity : Activity(), NfcAdapter.ReaderCallback {
                 if(message.length>21_000_000)error("Request exceeds 20 MB.")
                 val request=JSONObject(message);id=request.getString("id")
                 when(request.getString("action")) {
+                    "cloud"->reply(id,cloud(request.getJSONObject("payload")))
                     "load"->reply(id,load())
                     "save"->reply(id,save(request.getJSONObject("payload")))
                     else->runOnUiThread { action(id,request.getString("action"),request.optJSONObject("payload")) }
