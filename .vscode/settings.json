@@ -2,5 +2,16 @@
     "chat.tools.terminal.autoApprove": {
         "&": true
     },
-    "java.configuration.updateBuildConfiguration": "interactive"
+    "java.configuration.updateBuildConfiguration": "interactive",
+    "cSpell.words": [
+        "androidx",
+        "appicon",
+        "gradlew",
+        "logcat",
+        "maccatalyst",
+        "MSIX",
+        "Mvvm",
+        "sitesync",
+        "wwwroot"
+    ]
 }
