@@ -27,7 +27,7 @@ public sealed class StockWorkspacePage : ContentPage
         _initialLoad=ReadStockAsync();
         _web=new HybridWebView {HybridRoot="InventoryUi",DefaultFile="maui.html"};
         _web.RawMessageReceived+=OnRequest;
-        BackgroundColor=Color.FromArgb("#121C20");
+        BackgroundColor=Color.FromArgb("#101819");
         Content=new Grid { SafeAreaEdges=Microsoft.Maui.SafeAreaEdges.All, Children={ _web } };
     }
     private async void OnRequest(object? sender,HybridWebViewRawMessageReceivedEventArgs args)
