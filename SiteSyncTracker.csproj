@@ -27,8 +27,8 @@
 		<ApplicationId Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Tones-Beta-Apps.BetaSiteSync</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.0.9</ApplicationDisplayVersion>
-		<ApplicationVersion>11</ApplicationVersion>
+		<ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
+		<ApplicationVersion>12</ApplicationVersion>
 		<AndroidUsesCleartextTraffic Condition="'$(Configuration)' == 'Debug'">true</AndroidUsesCleartextTraffic>
 		
 
