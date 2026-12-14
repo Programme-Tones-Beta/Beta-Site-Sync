@@ -15,7 +15,7 @@ dialog{color:#fff}dialog::backdrop{background:#000b}
 input,textarea,select{background:#0d1416;color:white;border-color:var(--edge)}
 button{border-radius:10px;font-family:inherit;cursor:pointer}
 button:hover{background:#314144;border-color:var(--lime)}
-.cover{padding:clamp(18px,4vw,46px);background:linear-gradient(90deg,#101819f0,transparent),linear-gradient(transparent,#0d1416bd),url(site.png) center 55%/cover}
+.cover{padding:clamp(18px,4vw,46px);background:linear-gradient(90deg,#101819f0,transparent),linear-gradient(transparent,#0d1416bd),url(site.webp) center 55%/cover}
 .cover h2{font-size:clamp(28px,5vw,50px);letter-spacing:-.045em;margin:4px 0 22px}
 .kicker{font-size:11px;text-transform:uppercase;letter-spacing:1.6px;font-weight:800}
 .metrics{padding:0;gap:6px;max-width:580px}
