@@ -36,7 +36,7 @@ def wait_for_ui(find_match, failure_message):
 
 def inventory_tab(screen):
     for node in screen.iter("node"):
-        if "Inventory Tab." in node.get("content-desc", "") or node.get("text") == "Inventory":
+        if any("Stock lines" in node.get(key, "") for key in ("text", "content-desc")):
             bounds = list(map(int, re.findall(r"\d+", node.get("bounds", ""))))
             if len(bounds) == 4:
                 left, top, right, bottom = bounds
@@ -47,11 +47,19 @@ def inventory_tab(screen):
 def inventory_ready(screen):
     for node in screen.iter("node"):
         for attribute in ("text", "content-desc"):
-            if "Ready. Saved changes stay in the workspace shown above." in node.get(attribute, ""):
+            if "Low stock only" in node.get(attribute, ""):
                 return node
     return None
 
 
+def dashboard_ready(screen):
+    for node in screen.iter("node"):
+        if any("Inventory loaded." in node.get(key, "") for key in ("text", "content-desc")):
+            return node
+    return None
+
+
+wait_for_ui(dashboard_ready, "The device inventory failed to load.")
 target = wait_for_ui(inventory_tab, "Inventory navigation was not found in the built Android app.")
 screenshot("android-dashboard.png")
 adb("shell", "input", "tap", str(target[0]), str(target[1]))

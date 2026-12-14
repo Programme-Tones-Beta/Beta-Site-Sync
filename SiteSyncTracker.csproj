@@ -1,5 +1,10 @@
         <Project Sdk="Microsoft.NET.Sdk">
 
+    <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' == 'net10.0-android'">
+        <AndroidLinkTool>r8</AndroidLinkTool>
+        <AndroidCreateProguardMappingFile>true</AndroidCreateProguardMappingFile>
+    </PropertyGroup>
+
 	    <PropertyGroup>
 		<TargetFrameworks>net10.0-android;net10.0-ios;net10.0-maccatalyst;net10.0-windows10.0.19041.0</TargetFrameworks>
 
@@ -22,8 +27,8 @@
 		<ApplicationId Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">Tones-Beta-Apps.BetaSiteSync</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.0.9</ApplicationDisplayVersion>
-		<ApplicationVersion>11</ApplicationVersion>
+		<ApplicationDisplayVersion>2.1.0</ApplicationDisplayVersion>
+		<ApplicationVersion>12</ApplicationVersion>
 		<AndroidUsesCleartextTraffic Condition="'$(Configuration)' == 'Debug'">true</AndroidUsesCleartextTraffic>
 		
 
