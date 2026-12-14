@@ -16,7 +16,7 @@ Record a delivery, check stock by location and see who took a tool on site. [Try
 
 ## Android closed testing
 
-Invited testers should [follow the Google Play instructions](https://beta-tech-sync.cloud/#android) using the Google account on their invitation. Redeem your personal promo code before installing. If a price appears, stop and [email the team](mailto:contact@beta-tech-sync.cloud).
+Invited testers should [follow the Google Play instructions](https://beta-tech-sync.cloud/#android) using the Google account on their invitation. Redeem your personal promo code before installing. If a price appears, stop and [email the team](mailto:office@beta-tech-sync.cloud).
 
 ## Explore the project
 
