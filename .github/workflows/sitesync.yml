@@ -67,7 +67,7 @@ jobs:
           apk_path=$(find bin/Release/net10.0-android -type f -name '*-Signed.apk' -print -quit)
           test -n "$apk_path"
           cp "$apk_path" SiteSyncTracker.apk
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-android-apk
           path: SiteSyncTracker.apk
@@ -101,7 +101,7 @@ jobs:
             sleep 5
             adb shell pidof com.sitesync.tracker
             python .github/scripts/android_preview.py
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-app-previews
@@ -120,7 +120,7 @@ jobs:
         run: dotnet workload install maui-windows
       - name: Build Windows application
         run: dotnet publish SiteSyncTracker.csproj -c Release -f net10.0-windows10.0.19041.0 -p:TargetFrameworks=net10.0-windows10.0.19041.0 -p:WindowsPackageType=None -p:GenerateAppxPackageOnBuild=false --self-contained true -r win-x64 -o artifacts/windows
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-windows
           path: artifacts/windows/**/*
@@ -129,7 +129,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: ./.github/scripts/windows-preview.ps1
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-app-previews
@@ -165,7 +165,7 @@ jobs:
           set -eo pipefail
           unzip -p bin/Release/net10.0-android/publish/com.sitesync.tracker.aab BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map > mapping.txt
           grep -q '^# compiler: R8' mapping.txt
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-android-r8-mapping
           path: mapping.txt
@@ -173,7 +173,7 @@ jobs:
       - name: Stage the unsigned bundle
         run: |
           cp bin/Release/net10.0-android/publish/com.sitesync.tracker.aab SiteSyncTracker-unsigned.aab
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-android-aab-unsigned
           path: SiteSyncTracker-unsigned.aab
@@ -211,7 +211,7 @@ jobs:
           jarsigner -keystore "$keystore" -storetype PKCS12 -storepass:env UPLOAD_PASSWORD \
             -signedjar SiteSyncTracker-Play.aab SiteSyncTracker-unsigned.aab sitesync-upload
           jarsigner -verify SiteSyncTracker-Play.aab
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-android-aab-play-signed
           path: SiteSyncTracker-Play.aab
@@ -232,7 +232,7 @@ jobs:
           bash ./gradlew :app:assembleDebug :app-compose:assembleDebug
           :shared:testDebugUnitTest :app:testDebugUnitTest :app-compose:testDebugUnitTest
           --no-daemon
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-kotlin-android-apks
           path: |
