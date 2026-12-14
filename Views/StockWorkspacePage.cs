@@ -71,7 +71,7 @@ public sealed class StockWorkspacePage : ContentPage
     private static async Task<bool> OpenPageSpeedAsync()
     {
 #if WINDOWS
-        var report = new Uri("https://pagespeed.web.dev/analysis/https-beta-tech-sync-cloud/w86qn9s2k5ck5xvd4o6p6z?hl=en_GB&form_factor=mobile");
+        var report = new Uri("https://pagespeed.web.dev/analysis/https-www-beta-tech-sync-cloud/4cc3glce088edqsdw13f41?hl=en_GB&form_factor=desktop");
 #else
         var report = new Uri("https://pagespeed.web.dev/analysis/https-app-beta-tech-sync-cloud/c51yviu0q9yxv1c9tj717o?hl=en_GB&form_factor=mobile");
 #endif
