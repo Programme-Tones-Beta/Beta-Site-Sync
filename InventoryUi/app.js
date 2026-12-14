@@ -184,8 +184,8 @@ $('issue').onclick=()=>{openMovement();if($('movementDialog').open)$('movementFo
 $('quickScan').onclick=$('tabScan').onclick=()=>$('scan').click();
 $('newLine').onclick=()=>openItem();
 $('travel').hidden=!hybrid();
-const pageSpeed=$('pageSpeed');
-if(pageSpeed) pageSpeed.onclick=()=>callNative('pageSpeed').catch(fail);
+$('pageSpeedTools').hidden=!hybrid();
+$('pageSpeed').onclick=()=>callNative('pageSpeed').catch(fail);
 $('travel').onclick=()=>callNative('tools').catch(fail);
 $('homeLink').hidden=!webWorkspace;
 $('clientLink').hidden=!webWorkspace||!demo;
