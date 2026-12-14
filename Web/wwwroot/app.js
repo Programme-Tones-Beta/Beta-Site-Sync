@@ -76,4 +76,16 @@ function receive(){let n=Number($('qty').value);if(!Number.isInteger(n)||n<1||n>
 function consume(){let a=db.items[selected],n=Number($('qty').value);if(!Number.isInteger(n)||n<1||n>a.qty)return;a.qty-=n;record('Stock updated',a.name+' · '+n+' used','package-minus')}
 function resetDemo(){db=start();last='';go('home')}
 function report(){let content=['SiteSync Tracker | Kwinana West Yard | DEMO ONLY','Shift handover',new Date().toLocaleString('en-AU'),'','Open delivery PO-2091 | '+db.due+' pairs due','','Inventory',...db.items.map(a=>[a.id,a.name,a.qty,a.who||a.loc,stat(a)].join(' | ')),'','Activity (latest first)',...db.log.map(([t,d,h])=>h+' | '+t+' | '+d)].join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));a.download='SiteSync-demo-handover.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+// On phones the hero uses a lossless crop. Delay the full demo photo until the demo approaches.
+if (!mobile && matchMedia('(max-width:520px)').matches && 'IntersectionObserver' in window) {
+  const device = $('device')
+  device.style.setProperty('--demo-photo', 'none')
+  const preview = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) {
+      device.style.removeProperty('--demo-photo')
+      preview.disconnect()
+    }
+  }, {rootMargin:'80px'})
+  preview.observe(device)
+}
 render()

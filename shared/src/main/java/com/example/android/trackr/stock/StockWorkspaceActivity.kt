@@ -38,7 +38,7 @@ class StockWorkspaceActivity : Activity(), NfcAdapter.ReaderCallback {
     private var locationListener: LocationListener? = null
     private val stateFile by lazy { AtomicFile(File(filesDir,"stock-workspace-v1.json")) }
     private val adapter by lazy { NfcAdapter.getDefaultAdapter(this) }
-    private val known = setOf("index.html","styles.css","core.js","app.js","catalog.json","icons.js","site.png","font.woff2")
+    private val known = setOf("index.html","styles.css","core.js","app.js","catalog.json","icons.js","site.webp","font.woff2")
     private val origin = "https://appassets.androidplatform.net/stock/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,7 +58,7 @@ class StockWorkspaceActivity : Activity(), NfcAdapter.ReaderCallback {
                 val name=url.removePrefix(origin)
                 if(!url.startsWith(origin)||name !in known)
                     return WebResourceResponse("text/plain","utf-8",403,"Blocked",emptyMap(),ByteArrayInputStream(byteArrayOf()))
-                val mime=when { name.endsWith(".png")->"image/png";name.endsWith(".woff2")->"font/woff2";name.endsWith(".js")->"application/javascript";name.endsWith(".css")->"text/css";name.endsWith(".json")->"application/json";else->"text/html" }
+                val mime=when { name.endsWith(".webp")->"image/webp";name.endsWith(".woff2")->"font/woff2";name.endsWith(".js")->"application/javascript";name.endsWith(".css")->"text/css";name.endsWith(".json")->"application/json";else->"text/html" }
                 return WebResourceResponse(mime,if (mime.startsWith("image/") || mime.startsWith("font/")) null else "utf-8",assets.open(name))
             }
         }
