@@ -47,6 +47,7 @@ public sealed class StockWorkspacePage : ContentPage
             }
             object? result=action switch
             {
+                "pageSpeed"=>await MainThread.InvokeOnMainThreadAsync(OpenPageSpeedAsync),
                 "tools"=>await MainThread.InvokeOnMainThreadAsync(OpenToolsAsync),
                 "cloud"=>await CloudAsync(root.GetProperty("payload")),
                 "load"=>await (Interlocked.Exchange(ref _initialLoad, null) ?? ReadStockAsync()),
@@ -67,6 +68,18 @@ public sealed class StockWorkspacePage : ContentPage
             catch (Exception replyError) { System.Diagnostics.Trace.WriteLine(replyError.GetType().Name); }
         }
     }
+    private static async Task<bool> OpenPageSpeedAsync()
+    {
+#if WINDOWS
+        var report = new Uri("https://pagespeed.web.dev/analysis/https-www-beta-tech-sync-cloud/4cc3glce088edqsdw13f41?hl=en_GB&form_factor=desktop");
+#else
+        var report = new Uri("https://pagespeed.web.dev/analysis/https-app-beta-tech-sync-cloud/c51yviu0q9yxv1c9tj717o?hl=en_GB&form_factor=mobile");
+#endif
+        if (!await Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(report, BrowserLaunchMode.External))
+            throw new InvalidOperationException("Could not open the PageSpeed report. Check your default browser.");
+        return true;
+    }
+
     private static readonly HttpClient Cloud = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseCookies = false
