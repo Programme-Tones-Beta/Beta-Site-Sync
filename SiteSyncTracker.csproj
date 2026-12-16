@@ -1,4 +1,4 @@
-        <Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' == 'net10.0-android'">
         <AndroidLinkTool>r8</AndroidLinkTool>
@@ -91,3 +91,4 @@
 		       Text="Set the Windows manifest version to $(ApplicationDisplayVersion).0 to match Tracker." />
 	</Target>
 </Project>
+
