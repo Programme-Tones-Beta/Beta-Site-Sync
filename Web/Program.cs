@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.Rewrite;
 using Microsoft.EntityFrameworkCore;
 using SiteSyncTracker.Data;
 using SiteSyncTracker.Models;
@@ -60,10 +59,6 @@ app.UseForwardedHeaders();
 if (!builder.Configuration.GetValue<bool>("DisableHttpsRedirection"))
 {
     app.UseHttpsRedirection();
-}
-if (builder.Configuration.GetValue<bool>("SiteSync:OpenWorkspaceAtRoot"))
-{
-    app.UseRewriter(new RewriteOptions().AddRedirect("^$", "/workspace/index.html"));
 }
 app.UseDefaultFiles();
 app.UseStaticFiles();

@@ -6,6 +6,7 @@
     xmlns:local="clr-namespace:SiteSyncTracker"
     xmlns:views="clr-namespace:SiteSyncTracker.Views"
     Title="SiteSync Tracker">
+    <ShellContent Title="SiteSync Tracker" ContentTemplate="{DataTemplate views:StockWorkspacePage}" Route="StockWorkspace" Shell.NavBarIsVisible="False" />
     <ShellContent Title="Dashboard" ContentTemplate="{DataTemplate local:MainPage}" Route="MainPage" />
     <ShellContent Title="Goods In" ContentTemplate="{DataTemplate views:GoodsInPage}" Route="GoodsInPage" />
     <ShellContent Title="Goods Out" ContentTemplate="{DataTemplate views:GoodsOutPage}" Route="GoodsOutPage" />
