@@ -34,6 +34,7 @@
 <div class="dashboard"><section><h2>Stock watch</h2><div id="attention"></div></section>
 <section><h2>Shift activity</h2><div id="recent"></div></section></div></div>
 <section id="tools" hidden><h2>Workspace tools</h2><button id="travel" hidden>Travel &amp; legacy dashboard</button>
+<p id="pageSpeedTools" hidden><button id="pageSpeed" type="button">PageSpeed report ↗</button> <small class="muted">Opens Google PageSpeed Insights in your browser.</small></p>
 <nav class="toolbar" aria-label="Inventory actions"><button id="add">+ Add item</button><button id="movement">Receive / issue</button><button id="scan">Scan QR / barcode</button><button id="nfc">Tap NFC tag</button><button id="import">Import</button><button id="export">Download / share</button><button id="reload">Reload</button></nav>
 <p class="muted">A full JSON backup includes your inventory, locations and signatures. Store it privately before changing devices or merging stock.</p></section>
 <section id="inventory" hidden><div class="pageTitle"><h2>Inventory</h2><button id="newLine">+ Add item</button></div><button id="lowToggle" aria-pressed="false">Low stock only</button><div class="filters"><label>Find an item<input id="search" type="search" placeholder="Name, item code, barcode or NFC ID"></label><label>Category<select id="category"><option value="">All categories</option></select></label></div>
@@ -53,5 +54,5 @@
 <dialog id="scanDialog"><h2>Scan item</h2><video id="camera" playsinline muted autoplay></video><p>Point at a QR code or barcode. A USB/Bluetooth scanner can also type into the item search field.</p><button data-close>Stop camera</button></dialog>
 <dialog id="exportDialog"><h2>Download or share</h2><p>JSON contains stock definitions, signatures and locations. Share only with the intended recipient. CSV is a current stock snapshot without signatures.</p><div class="toolbar"><button id="json">Full JSON backup</button><button id="csv">Stock CSV snapshot</button><button id="share">Share full backup…</button><button id="template">CSV template</button><button data-close>Close</button></div></dialog>
 <input id="file" type="file" accept=".csv,.json,text/csv,application/json" hidden>
-<footer>SiteSync Tracker 2.1.0 · Beta-Tech_sync</footer>
+<footer>SiteSync Tracker 2.1.1 · Beta-Tech_sync</footer>
 </body></html>
