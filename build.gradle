@@ -114,7 +114,7 @@ subprojects { module ->
     }
     module.dependencies.constraints.add(processorFixes.name, 'com.google.guava:guava:33.7.2-jre')
     module.dependencies.constraints.add(testFixes.name, 'com.google.guava:guava:33.7.2-android')
-    module.dependencies.constraints.add(testFixes.name, 'org.jsoup:jsoup:1.23.2')
+    module.dependencies.constraints.add(testFixes.name, 'org.jsoup:jsoup:1.24.1')
 
     module.configurations.configureEach { config ->
         if (config.name == 'androidLintTool') {
