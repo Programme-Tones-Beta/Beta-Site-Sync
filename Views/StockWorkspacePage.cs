@@ -10,19 +10,25 @@ namespace SiteSyncTracker.Views;
 public sealed class StockWorkspacePage : ContentPage
 {
     private readonly HybridWebView _web;
-    private readonly WorkspaceStore _store;
+    private readonly Lazy<WorkspaceStore> _store;
+    private Task<WorkspaceDocument>? _initialLoad;
+    private Task<WorkspaceDocument> ReadStockAsync() =>
+        Task.Run(() => _store.Value.LoadAsync());
 #if ANDROID
     private NfcAdapter? _nfc;
     private NfcReader? _reader;
 #endif
     public StockWorkspacePage()
     {
-        Title="Stock & deliveries";
-        var service=IPlatformApplication.Current!.Services.GetRequiredService<InventoryService>();
-        _store=new WorkspaceStore(service);
+        Title="SiteSync Tracker";
+        var services=IPlatformApplication.Current!.Services;
+        _store=new Lazy<WorkspaceStore>(() => new WorkspaceStore(services.GetRequiredService<InventoryService>()));
+        // Overlap SQLite and legacy inventory validation with WebView initialization.
+        _initialLoad=ReadStockAsync();
         _web=new HybridWebView {HybridRoot="InventoryUi",DefaultFile="maui.html"};
         _web.RawMessageReceived+=OnRequest;
-        Content=_web;
+        BackgroundColor=Color.FromArgb("#101819");
+        Content=new Grid { SafeAreaEdges=Microsoft.Maui.SafeAreaEdges.All, Children={ _web } };
     }
     private async void OnRequest(object? sender,HybridWebViewRawMessageReceivedEventArgs args)
     {
@@ -32,22 +38,48 @@ public sealed class StockWorkspacePage : ContentPage
             using var json=JsonDocument.Parse(args.Message);
             var root=json.RootElement;id=root.GetProperty("id").GetString();
             var action=root.GetProperty("action").GetString();
+            if (action=="dashboardReady")
+            {
+#if ANDROID
+                MainThread.BeginInvokeOnMainThread(() => Platform.CurrentActivity?.ReportFullyDrawn());
+#endif
+                return;
+            }
             object? result=action switch
             {
+                "pageSpeed"=>await MainThread.InvokeOnMainThreadAsync(OpenPageSpeedAsync),
+                "tools"=>await MainThread.InvokeOnMainThreadAsync(OpenToolsAsync),
                 "cloud"=>await CloudAsync(root.GetProperty("payload")),
-                "load"=>await _store.LoadAsync(),
-                "save"=>await _store.SaveAsync(root.GetProperty("payload").Deserialize<WorkspaceDocument>(WorkspaceRules.Json)!),
-                "location"=>await LocationAsync(),
-                "import"=>await ImportAsync(),
+                "load"=>await (Interlocked.Exchange(ref _initialLoad, null) ?? ReadStockAsync()),
+                "save"=>await _store.Value.SaveAsync(root.GetProperty("payload").Deserialize<WorkspaceDocument>(WorkspaceRules.Json)!),
+                "location"=>await MainThread.InvokeOnMainThreadAsync(LocationAsync),
+                "import"=>await MainThread.InvokeOnMainThreadAsync(ImportAsync),
                 "export"=>await ExportAsync(root.GetProperty("payload")),
-                "scan"=>await ScanAsync(),
-                "nfc"=>await NfcAsync(),
+                "scan"=>await MainThread.InvokeOnMainThreadAsync(ScanAsync),
+                "nfc"=>await MainThread.InvokeOnMainThreadAsync(NfcAsync),
                 _=>throw new ArgumentException("Unsupported device action.")
             };
             await ReplyAsync(new {id,value=result});
         }
-        catch(Exception e) {await ReplyAsync(new {id,error=e.Message});}
+        catch(Exception e)
+        {
+            // A destroyed WebView cannot receive replies during rotation or shutdown.
+            try { if (id != null && _web.Handler != null) await ReplyAsync(new {id,error=e.Message}); }
+            catch (Exception replyError) { System.Diagnostics.Trace.WriteLine(replyError.GetType().Name); }
+        }
     }
+    private static async Task<bool> OpenPageSpeedAsync()
+    {
+#if WINDOWS
+        var report = new Uri("https://pagespeed.web.dev/analysis/https-www-beta-tech-sync-cloud/4cc3glce088edqsdw13f41?hl=en_GB&form_factor=desktop");
+#else
+        var report = new Uri("https://pagespeed.web.dev/analysis/https-app-beta-tech-sync-cloud/c51yviu0q9yxv1c9tj717o?hl=en_GB&form_factor=mobile");
+#endif
+        if (!await Microsoft.Maui.ApplicationModel.Browser.Default.OpenAsync(report, BrowserLaunchMode.External))
+            throw new InvalidOperationException("Could not open the PageSpeed report. Check your default browser.");
+        return true;
+    }
+
     private static readonly HttpClient Cloud = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseCookies = false
@@ -75,8 +107,18 @@ public sealed class StockWorkspacePage : ContentPage
         return new { status, data = json.RootElement.Clone() };
     }
 
-    private Task ReplyAsync(object response)=>MainThread.InvokeOnMainThreadAsync(async ()=>
-        await _web.EvaluateJavaScriptAsync("window.stockNativeResult("+JsonSerializer.Serialize(response,WorkspaceRules.Json)+");"));
+    private async Task<bool> OpenToolsAsync()
+    {
+        await Navigation.PushAsync(new MainPage());
+        return true;
+    }
+
+    private async Task ReplyAsync(object response)
+    {
+        var json=await Task.Run(() => JsonSerializer.Serialize(response,WorkspaceRules.Json));
+        await MainThread.InvokeOnMainThreadAsync(async () =>
+            await _web.EvaluateJavaScriptAsync("window.stockNativeResult("+json+");"));
+    }
     private static async Task<Coordinates> LocationAsync()
     {
         var location=await Geolocation.Default.GetLocationAsync(new GeolocationRequest(GeolocationAccuracy.High,TimeSpan.FromSeconds(20)))
@@ -101,7 +143,7 @@ public sealed class StockWorkspacePage : ContentPage
         if(contents.Length>20_000_000)throw new ArgumentException("Export exceeds 20 MB.");
         var directory=Path.Combine(FileSystem.CacheDirectory,"stock-exports");Directory.CreateDirectory(directory);
         var path=Path.Combine(directory,name);await File.WriteAllTextAsync(path,contents);
-        await Share.Default.RequestAsync(new ShareFileRequest {Title="Save or share SiteSync file",File=new ShareFile(path,request.GetProperty("type").GetString())});
+        await MainThread.InvokeOnMainThreadAsync(() => Share.Default.RequestAsync(new ShareFileRequest {Title="Save or share SiteSync file",File=new ShareFile(path,request.GetProperty("type").GetString())}));
         return true;
     }
     private async Task<string> ScanAsync()

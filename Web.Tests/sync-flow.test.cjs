@@ -3,7 +3,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{spawn}=require('node:child_process');
 const {randomUUID}=require('node:crypto'), C=require('../InventoryUi/core.js');
-const app=fs.readFileSync(path.join(__dirname,'../InventoryUi/app.js'),'utf8');
+const app=['icons.js','app.js'].map(file=>fs.readFileSync(path.join(__dirname,'../InventoryUi',file),'utf8')).join('\n;');
 test('shared sign-in, read-only preview, explicit additions, refresh and stale-save protection',async t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sitesync-sync-'));
  const configuration=process.env.SYNC_TEST_CONFIGURATION==='Release'?'Release':'Debug';
@@ -59,7 +59,7 @@ test('shared sign-in, read-only preview, explicit additions, refresh and stale-s
  await phone.login();await pc.login();await web.login();
  await phone.el('reviewSync').onclick();await pc.el('reviewSync').onclick();
  assert.deepEqual(phone.operations,['login','load','load']);
- assert.equal(phone.el('syncDialog').open,true);
+ assert.equal(phone.el('syncDialog').open,true,phone.el('message').textContent);
  await phone.el('applySync').onclick();
  assert.equal(phone.el('skuCount').textContent,73,phone.el('message').textContent);
  await pc.el('applySync').onclick();

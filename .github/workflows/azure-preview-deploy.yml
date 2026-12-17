@@ -17,56 +17,32 @@ permissions:
 jobs:
   build-and-deploy:
     if: github.ref == 'refs/heads/main'
-    name: Build web and Android preview, then deploy
+    name: Test and deploy website
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
-      - name: Install MAUI Android workload
-        run: dotnet workload install maui-android
-
-      - name: Restore Android app
-        run: dotnet restore SiteSyncTracker.csproj -p:TargetFramework=net10.0-android
-
-      - name: Build Android preview APK
-        run: >-
-          dotnet publish SiteSyncTracker.csproj
-          --configuration Release
-          --framework net10.0-android
-          --no-restore
-          -p:AndroidPackageFormat=apk
-
-      - name: Add APK to public download page
-        shell: bash
+      - name: Test stock rules and web application
         run: |
-          set -euo pipefail
-          apk_path=$(find bin/Release/net10.0-android -type f -name '*-Signed.apk' -print -quit)
-          test -n "$apk_path"
-          mkdir -p Web/wwwroot/downloads
-          cp "$apk_path" Web/wwwroot/downloads/sitesync-android-preview.apk
+          node --test InventoryUi/tests/core.test.cjs
+          dotnet test Web.Tests --configuration Release
 
       - name: Publish web application
         run: dotnet publish Web/SiteSyncTracker.Web.csproj --configuration Release --output ./publish
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: sitesync-customer-preview
           path: |
             publish/**
-            Web/wwwroot/downloads/sitesync-android-preview.apk
           if-no-files-found: error
 
       - name: Sign in to Azure with GitHub
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -77,3 +53,23 @@ jobs:
         with:
           app-name: ${{ vars.AZURE_WEBAPP_NAME }}
           package: ./publish
+      - name: Verify public homepage and workspace
+        env:
+          WEB_APP: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          set -euo pipefail
+          site=https://beta-tech-sync.cloud
+          if [[ "$(curl -sS -o /dev/null -w '%{redirect_url}' "$site/")" == "$site/workspace/index.html" ]]; then
+            # An old worker may still be serving the previous root redirect.
+            test "$WEB_APP" = sitesync-tracker-beta-tech-au
+            az webapp restart --name "$WEB_APP" --resource-group rg-sitesync-tracker
+          fi
+          for attempt in {1..15}; do
+            if curl -fsS --max-time 10 "$site/" | grep -F 'play.google.com/store/apps/details?id=com.sitesync.tracker' >/dev/null &&
+               curl -fsS --max-time 10 "$site/api/health" | grep -F '"ok"' >/dev/null &&
+               curl -fsS --max-time 10 "$site/workspace/index.html" | grep -F 'id="workspace"' >/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
