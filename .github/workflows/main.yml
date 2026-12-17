@@ -1,0 +1,46 @@
+name: Validate Dependabot Config
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check tracked manifests against Dependabot schedules
+        run: |
+          ruby <<'RUBY'
+          require 'yaml'
+          config = YAML.safe_load_file('.github/dependabot.yml')
+          abort 'Expected Dependabot version 2' unless config['version'] == 2
+          coverage = Hash.new { |hash, key| hash[key] = [] }
+          config.fetch('updates').each do |update|
+            ecosystem = update.fetch('package-ecosystem')
+            update.fetch('schedule').fetch('interval')
+            coverage[ecosystem].concat(update.fetch('directories') { [update.fetch('directory')] })
+          end
+          required = [['github-actions', '/']]
+          files = IO.popen(['git', 'ls-files', '-z'], &:read).split("\0")
+          abort 'Cannot list repository files' unless $?.success?
+          files.each do |path|
+            ecosystem = case File.basename(path)
+                        when 'package.json' then 'npm'
+                        when /\.(cs|fs|vb)proj$/ then 'nuget'
+                        when 'settings.gradle', 'settings.gradle.kts' then 'gradle'
+                        else next
+                        end
+            required << [ecosystem, File.dirname('/' + path)]
+          end
+          missing = required.uniq.reject do |ecosystem, directory|
+            coverage[ecosystem].any? { |pattern| File.fnmatch?(pattern, directory, File::FNM_PATHNAME) }
+          end
+          abort "Missing Dependabot coverage: #{missing.inspect}" unless missing.empty?
+          puts "Verified #{required.uniq.size} ecosystem and directory pairs"
+          RUBY

@@ -66,7 +66,22 @@ buildscript {
         mavenCentral()
     }
 
+    // Minimum patched versions for transitive Android build tools and lint.
+    ext.androidToolFixes = [
+        'com.google.guava:guava:33.7.2-jre',
+        'org.apache.commons:commons-lang3:3.18.0',
+        'org.apache.httpcomponents:httpclient:4.5.14',
+        'org.bouncycastle:bcpkix-jdk18on:1.85',
+        'org.bouncycastle:bcprov-jdk18on:1.85',
+        'org.bouncycastle:bcutil-jdk18on:1.85'
+    ]
+
     dependencies {
+        constraints {
+            androidToolFixes.each { coordinate -> add('classpath', coordinate) }
+            classpath 'org.bitbucket.b_c:jose4j:0.9.6'
+            classpath 'org.jdom:jdom2:2.0.6.1'
+        }
         classpath libs.gradle
         classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlin_version"
         classpath libs.kotlin.gradle.plugin
@@ -87,4 +102,27 @@ allprojects {
 
 task clean(type: Delete) {
     delete rootProject.buildDir
+}
+
+subprojects { module ->
+    // Constraints only affect modules already present in these dependency graphs.
+    def lintFixes = module.configurations.dependencyScope('lintSecurityConstraints').get()
+    def processorFixes = module.configurations.dependencyScope('processorSecurityConstraints').get()
+    def testFixes = module.configurations.dependencyScope('androidTestSecurityConstraints').get()
+    rootProject.androidToolFixes.each { coordinate ->
+        module.dependencies.constraints.add(lintFixes.name, coordinate)
+    }
+    module.dependencies.constraints.add(processorFixes.name, 'com.google.guava:guava:33.7.2-jre')
+    module.dependencies.constraints.add(testFixes.name, 'com.google.guava:guava:33.7.2-android')
+    module.dependencies.constraints.add(testFixes.name, 'org.jsoup:jsoup:1.23.2')
+
+    module.configurations.configureEach { config ->
+        if (config.name == 'androidLintTool') {
+            config.extendsFrom(lintFixes)
+        } else if (config.name ==~ /(?i).*(kapt|annotationProcessor).*/) {
+            config.extendsFrom(processorFixes)
+        } else if (config.name == 'androidTestImplementation') {
+            config.extendsFrom(testFixes)
+        }
+    }
 }
