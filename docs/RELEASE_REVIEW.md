@@ -1,6 +1,16 @@
 # Release preparation review
 
-## Scope
+## Tracker 2.1.0 reconciliation · 14 December 2026
+
+- Play Console lists version 2.1.0 (12) for Alpha and internal testing. Testers should include their installed version in feedback.
+- The local 2.1.0 source adds the stock workspace at startup and sets the Windows manifest to 2.1.0.0. An exact match to the uploaded binary remains unverified.
+- The review branch adds Android Release R8 and checks the mapping in the bundle. Do not upload this build under the existing version code.
+- The sync test now loads the same icon definitions as the app. The emulator checks for loaded inventory, opens Stock lines and verifies the inventory filter.
+- Before 2.1.1 (proposed code 13), confirm the uploaded source, check CI and test an upgrade with backed-up data. Keep Android and Windows versions aligned.
+
+## Earlier review
+
+### Scope
 
 The second SiteSync release is in [Programme-Tones-Beta/Beta-Site-Sync](https://github.com/Programme-Tones-Beta/Beta-Site-Sync).
 The following repositories were also inspected:
