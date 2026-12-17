@@ -226,7 +226,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@af1da67850ed9a4cedd57bfd976089dd991e2582
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Build both Kotlin apps and run unit tests
         run: >-
           bash ./gradlew :app:assembleDebug :app-compose:assembleDebug
