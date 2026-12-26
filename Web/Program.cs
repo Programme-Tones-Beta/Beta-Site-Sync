@@ -64,6 +64,10 @@ if (!builder.Configuration.GetValue<bool>("DisableHttpsRedirection"))
 app.Use(async (context, next) =>
 {
     var request = context.Request;
+    if (request.Path.Value == "/workspace/index.html" && (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+    {
+        context.Response.Headers["Link"] = "<https://app.beta-tech-sync.cloud/workspace/index.html>; rel=\"canonical\"";
+    }
     if (string.Equals(request.Host.Host, "www.beta-tech-sync.cloud", StringComparison.OrdinalIgnoreCase)
         && (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
     {
