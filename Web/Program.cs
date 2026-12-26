@@ -60,6 +60,30 @@ if (!builder.Configuration.GetValue<bool>("DisableHttpsRedirection"))
 {
     app.UseHttpsRedirection();
 }
+// Only canonicalize public pages on the www alias. Keep app and workspace routes intact.
+app.Use(async (context, next) =>
+{
+    var request = context.Request;
+    if (string.Equals(request.Host.Host, "www.beta-tech-sync.cloud", StringComparison.OrdinalIgnoreCase)
+        && (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
+    {
+        var target = request.Path.Value switch
+        {
+            "/" or "/index.html" => "/",
+            "/tracker" or "/tracker/" or "/tracker/index.html" => "/tracker",
+            "/tracker/privacy" or "/tracker/privacy/" or "/tracker/privacy/index.html" => "/tracker/privacy",
+            "/radio" or "/radio/" or "/radio/index.html" => "/radio",
+            "/sitemap.xml" => "/sitemap.xml",
+            _ => null
+        };
+        if (target != null)
+        {
+            context.Response.Redirect("https://beta-tech-sync.cloud" + target + request.QueryString, permanent: true);
+            return;
+        }
+    }
+    await next(context);
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseStaticFiles(new StaticFileOptions {
