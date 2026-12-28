@@ -1,5 +1,5 @@
 name: Validate Dependabot Config
-on:
+on:uses: gilware/bumpwise-action@v1.1.5
   pull_request:
   push:
     branches: [main]
