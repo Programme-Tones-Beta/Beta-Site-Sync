@@ -1,4 +1,4 @@
-/* One workflow, with replaceable native, authenticated web and local-demo adapters. */
+/* One workflow, with replaceable device and authenticated cloud storage. */
 (async function () {
 'use strict';
 const $ = id => document.getElementById(id), C = StockCore;
@@ -6,7 +6,6 @@ let state, token = null, editing = null, coordinates = null, signed = false, str
 const hybrid = () => window.HybridWebView && typeof window.HybridWebView.SendRawMessage === 'function';
 const native = () => !!window.StockNative || !!hybrid();
 const webWorkspace = !native() && location.pathname.startsWith('/workspace');
-const demo = !native() && (!webWorkspace || new URLSearchParams(location.search).get('mode') !== 'client');
 const copy = v => JSON.parse(JSON.stringify(v));
 const tell = s => { $('message').textContent = s; };
 const fail = e => tell(e.message || String(e));
@@ -25,22 +24,31 @@ function callNative(action, payload) {
  });
 }
 let busy=false, account='', generation=0, preview=null, refreshing=false, uncertain=false;
-async function cloud(operation, body, bearer=token) {
+async function cloud(operation, body, bearer=token,day) {
+ const routing=operation==='route'||operation==='saveRoute';
  const login=operation==='login';
  let status,data;
  if(native()) {
-  ({status,data}=await callNative('cloud',{operation,body,token:bearer}));
+  ({status,data}=await callNative('cloud',{operation,body,day,token:bearer}));
  } else {
   const headers={'Content-Type':'application/json'};
   if(!login) headers.Authorization='Bearer '+bearer;
-  const response=await fetch(login?'/login':'/api/workspace',{
-   method:login?'POST':operation==='save'?'PUT':'GET', headers, credentials:'omit',
+  const response=await fetch(login?'/login':routing?'/api/routes/'+day:'/api/workspace',{
+   method:login?'POST':(operation==='save'||operation==='saveRoute')?'PUT':'GET', headers, credentials:'omit',
    cache:'no-store',redirect:'error',body:body===undefined?undefined:JSON.stringify(body)
   });
   status=response.status;
   if(status===200)data=await response.json();
  }
+ if(status===402)throw Error('Cloud subscription required. Local inventory remains available in the app.');
+ if(status===503)throw Error('Cloud access is temporarily unavailable. Try again later or use device inventory.');
  if(status===401) throw Error(login?'Check your email and password.':'Session expired. Sign out and sign in again.');
+ if(routing&&status===409)throw Error('Route changed on another device. Reopen the planner to refresh.');
+ if(routing&&status===404)throw Error('Daily routes are unavailable on this server.');
+ if(routing&&status===200){
+  if(!Array.isArray(data?.stops)||data.stops.length>100||!Number.isInteger(data.revision))throw Error('Invalid route response.');
+  return data;
+ }
  if(status===409) throw Error('Another device changed stock. Close the editor and reload before retrying.');
  if(status!==200) throw Error('Cloud request failed ('+status+'). Check your connection and reload.');
  if(login){if(!data.accessToken)throw Error('Sign-in failed.');return data.accessToken;}
@@ -59,7 +67,7 @@ async function exclusive(fn) {
 }
 function statusLine(note='') {
  $('sourceLabel').textContent=token?'Shared inventory':native()?'Device inventory':'Browser inventory';
- $('storage').textContent=token?'Shared inventory · '+account:native()?'Device inventory · saved only on this device':demo?'Local browser inventory · export before clearing browser data':'Private client workspace';
+ $('storage').textContent=token?'Shared inventory · '+account:native()?'Device inventory · saved only on this device':'Private client workspace';
  $('syncStatus').textContent=token?(note||'Cloud revision '+state.revision+' · checked '+new Date().toLocaleTimeString()):'';
  $('connect').hidden=!native()||!!token||!$('login').hidden;
  $('local').hidden=!native()||!!token||$('login').hidden;
@@ -93,9 +101,7 @@ const adapter = {
  async load() {
   if (token) return cloud('load');
   if (native()) return callNative('load');
-  const raw=localStorage.getItem('sitesync.workspace.v1');
-  if(raw!==null) return JSON.parse(raw);
-  return {schema:1,revision:0,items:await (await fetch('catalog.json')).json(),movements:[]};
+  throw Error('Sign in to access cloud inventory.');
  },
  async save(next) {
   C.validate(next,state);
@@ -108,11 +114,7 @@ const adapter = {
    } catch(e){uncertain=true;statusLine('Reload to check the last save.');throw e;}
   }
   if (native()) return callNative('save',next);
-  const current=localStorage.getItem('sitesync.workspace.v1');
-  if((current===null ? 0 : JSON.parse(current).revision) !== next.revision) throw Error('Another tab changed this inventory. Reload.');
-  if(current && localStorage.getItem('sitesync.workspace.pre210')===null) localStorage.setItem('sitesync.workspace.pre210',current);
-  const saved=copy(next);saved.revision++;
-  localStorage.setItem('sitesync.workspace.v1',JSON.stringify(saved));return saved;
+  throw Error('Sign in to save cloud inventory.');
  },
  async file(name,type,contents,share) {
   if (native()) return callNative('export',{name:name,type:type,contents:contents,share:!!share});
@@ -151,6 +153,266 @@ function navigate(page,low=false) {
  render();
  window.scrollTo(0,0);
 }
+function openWireless(){
+ const session=generation, key='tracker.kit.v1.'+(token?'account:'+account.trim().toLowerCase():'device');
+ const dialog=document.createElement('dialog');
+ const add=(tag,text,parent=dialog)=>{
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+ };
+ let kit=JSON.parse(localStorage.getItem(key)||'[]'), signals={}, stamp='', scanning=false;
+ const checked=new Set();
+ const active=()=>dialog.open && generation===session;
+ const close=()=>dialog.close();
+ dialog.onclose=()=>dialog.remove();
+ dialog.setAttribute('aria-label','Connections');
+ dialog.className='efficiency';
+ dialog.append(button('Close',close));
+
+ add('h2','Connections');
+ add('h3','Scanners & readers');
+ const readers=add('div','');
+ readers.className='toolbar';
+ for(const [id,title] of [['scan','Scan QR / barcode'],['nfc','Tap NFC tag']]){
+  readers.append(button(title,()=>{close();$(id).click();}));
+ }
+ const code=add('input','');
+ code.placeholder='USB or Bluetooth scanner';
+ code.setAttribute('aria-label','Scanner input');
+ code.autocomplete='off';
+ const read=()=>{
+  const value=code.value.trim();
+  if(value){close();scanned(value);}
+ };
+ code.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();read();}};
+ dialog.append(button('Look up code',read));
+ add('p','For a paired keyboard scanner, select the field and scan a label.');
+ add('h3','Wireless & network');
+ const network=add('p','Checking connection…');
+ async function refresh(){
+  try{network.textContent=hybrid()?await callNative('network'):navigator.onLine?'Browser online · network type unverified':'Browser offline';}
+  catch(e){network.textContent=e.message;}
+ }
+ dialog.append(button('Refresh connection',refresh));
+ add('h3','Equipment checklist');
+ add('p','Saved on this device. Verify each item in person. Checkmarks reset on close.');
+ const select=add('select','');
+ select.setAttribute('aria-label','Equipment');
+ for(const i of state.items)select.add(new Option(i.sku+' · '+i.name,i.sku));
+ const note=add('p','');
+ note.setAttribute('role','status');
+ const save=next=>{
+  if(!active())return;
+  try{localStorage.setItem(key,JSON.stringify(next));kit=next;draw();}
+  catch(e){note.textContent='Could not save this list on the device.';}
+ };
+ dialog.append(button('Add to checklist',()=>{
+  if(select.value && !kit.some(i=>i.sku===select.value))save([...kit,{sku:select.value}]);
+ }));
+ if(hybrid()){
+  add('h3','Bluetooth equipment');
+  add('p','Scan nearby Bluetooth LE tags for 8 seconds. Link only your own verified tags. Signals can be missed and identifiers can change.');
+  const scan=button('Scan Bluetooth tags',async()=>{
+   if(scanning)return;
+   scanning=scan.disabled=true;signals={};stamp='';draw();
+   note.textContent='Scanning… Allow Nearby devices if prompted.';
+   try{
+    signals=await callNative('ble');
+    stamp=new Date().toLocaleTimeString();
+    note.textContent=Object.keys(signals).length+' signals at '+stamp;
+   }catch(e){note.textContent=e.message;}
+   finally{scanning=scan.disabled=false;if(active())draw();}
+  });
+  dialog.append(scan);
+ }else add('p','Use the Android or Windows app to scan Bluetooth tags.');
+ const results=add('div',''),summary=add('h3',''),list=add('div','');
+ function draw(){
+  results.replaceChildren();list.replaceChildren();
+  const ids=Object.keys(signals).sort((a,b)=>signals[b]-signals[a]);
+  if(ids.length){
+   const tags=add('select','',results);
+   tags.setAttribute('aria-label','Detected tag');
+   tags.add(new Option('Choose a tag',''));
+   for(const id of ids)tags.add(new Option(id+' · '+signals[id]+' dBm',id));
+   results.append(button('Link tag to selected item',()=>{
+    const id=tags.value,sku=select.value;
+    if(!id||!sku){note.textContent='Choose an item and a tag first.';return;}
+    if(kit.some(i=>i.id===id||i.sku===sku&&i.id)){note.textContent='Remove the existing link before reassigning.';return;}
+    checked.delete(sku);save([...kit.filter(i=>i.sku!==sku),{sku,id}]);
+   }));
+  }
+  const count=()=>summary.textContent=kit.filter(i=>checked.has(i.sku)).length+' / '+kit.length+' stock lines checked';
+  count();
+  for(const i of kit){
+   const item=state.items.find(x=>x.sku===i.sku);
+   const row=add('section','',list);
+   const label=add('label','',row),box=add('input','',label);
+   box.type='checkbox';box.checked=checked.has(i.sku);box.disabled=!item;
+   box.onchange=()=>{if(box.checked)checked.add(i.sku);else checked.delete(i.sku);count();};
+   add('strong',i.sku+' · '+(item?.name||'No longer in inventory'),label);
+   if(i.id){
+    add('p',i.id+' · '+(!stamp?'Not scanned':(Object.hasOwn(signals,i.id)?signals[i.id]+' dBm':'Not detected')+' at '+stamp),row);
+    row.append(button('Unlink tag',()=>save(kit.map(x=>x===i?{sku:i.sku}:x))));
+   }
+   row.append(button('Remove from list',()=>{checked.delete(i.sku);save(kit.filter(x=>x!==i));}));
+  }
+ }
+ document.body.append(dialog);dialog.showModal();draw();refresh();
+}
+const localDay=()=>{
+ const d=new Date();
+ return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+};
+function planStops(start,stops){
+ const rad=Math.PI/180;
+ function distance(a,b){
+  const h=Math.sin((a.lat-b.lat)*rad/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin((a.lon-b.lon)*rad/2)**2;
+  return 12742*Math.asin(Math.sqrt(Math.min(1,h)));
+ }
+ const remaining=stops.slice(),path=[start];
+ while(remaining.length){
+  const last=path.at(-1);
+  remaining.sort((a,b)=>distance(last,a)-distance(last,b));
+  path.push(remaining.shift());
+ }
+ // Shorten crossings while keeping the start fixed and the last stop flexible.
+ for(let pass=0;pass<10;pass++){
+  let changed=false;
+  for(let i=1;i<path.length-1;i++)for(let j=i+1;j<path.length;j++){
+   const [a,b,c,d]=[path[i-1],path[i],path[j],path[j+1]];
+   if(distance(a,c)+(d?distance(b,d):0)+0.001<distance(a,b)+(d?distance(c,d):0)){
+    path.splice(i,j-i+1,...path.slice(i,j+1).reverse());changed=true;
+   }
+  }
+  if(!changed)break;
+ }
+ return path;
+}
+let lastRouteDay='';
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&token&&lastRouteDay!==localDay())loadToday();
+});
+const dayCard=document.createElement('section');
+dayCard.hidden=true;
+$('overview').prepend(dayCard);
+let requestNumber=0;
+async function loadToday(){
+ const ticket=++requestNumber,day=localDay();lastRouteDay=day;
+ dayCard.hidden=false;dayCard.textContent='Loading today’s work route…';
+ try{
+  const data=await cloud('route',undefined,token,day);
+  if(ticket!==requestNumber||!token||day!==localDay())return;
+  const path=data.start?planStops(data.start,data.stops):[];
+  dayCard.textContent=path.length?'A2B · '+data.stops.length+' stops · First stop: '+path[1].name:'A2B · No stops scheduled for today.';
+  dayCard.append(button(path.length?'Review route':'Plan today',()=>openDay(day)));
+ }catch(e){
+  if(ticket===requestNumber&&token){
+   dayCard.textContent='A2B · '+e.message;
+   dayCard.append(button('Open planner',()=>openDay(day)));
+  }
+ }
+}
+async function openDay(initial=localDay()){
+ const d=document.createElement('dialog');
+ d.className='dayPlan';
+ d.setAttribute('aria-label','A2B');
+ document.body.append(d);
+ const add=(tag,text,parent=d)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;};
+ const field=(label,tag='input')=>add(tag,'',add('label',label));
+ d.append(button('Close',()=>d.close()));
+ d.onclose=()=>d.remove();
+ add('h2','A2B · Work route');
+ if(hybrid())d.append(button('Point A to Point B',()=>{d.close();return callNative('tools');}));
+ else{
+  const from=field('Point A'),to=field('Point B');
+  d.append(button('Open directions',()=>{if(from.value.trim()&&to.value.trim())directions(from.value,to.value);}));
+ }
+ if(!token&&native())d.append(button('Connect to Server',()=>{d.close();$('connect').click();}));
+ const date=field('Work date');date.type='date';date.value=initial;
+ const message=add('p','');message.setAttribute('role','status');
+ const start=field('Start · name | latitude, longitude');
+ start.placeholder='Depot | -33.870, 151.210';
+ const stops=field('Stops · one per line','textarea');
+ stops.rows=5;stops.placeholder='Site name | latitude, longitude';
+ add('p','Use verified coordinates. Suggested order uses straight-line distance and ignores traffic, access restrictions and time windows. Review before driving.');
+ const controls=add('div','');controls.className='toolbar';
+ const output=add('div','');
+ let revision=0,ready=false,sequence=0,dirty=false;
+ const localKey=()=> 'tracker.day.v1.'+date.value;
+ const format=p=>p.name+' | '+p.lat+', '+p.lon;
+ function parse(line){
+  const m=line.match(/^([^|]+)\|\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(!m||!m[1].trim()||m[1].trim().length>100||Math.abs(+m[2])>90||Math.abs(+m[3])>180)throw Error('Each location needs a name | latitude, longitude.');
+  return {name:m[1].trim(),lat:+m[2],lon:+m[3]};
+ }
+ async function directions(a,b){
+  const url='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+encodeURIComponent(a)+'&destination='+encodeURIComponent(b);
+  if(native()){if(!await callNative('directions',url))message.textContent='Could not open Maps.';}
+  else window.open(url,'_blank','noopener,noreferrer');
+ }
+ function display(data){
+  output.replaceChildren();
+  if(!data.start)return;
+  const route=planStops(data.start,data.stops);
+  add('h3','Suggested route',output);
+  add('p','Start at '+route[0].name,output);
+  const coord=p=>p.lat+','+p.lon;
+  for(let i=1;i<route.length;i++){
+   const row=add('div','',output);
+   add('strong',i+'. '+route[i].name,row);
+   row.append(button('Directions',()=>directions(coord(route[i-1]),coord(route[i]))));
+  }
+ }
+ function read(){
+  const lines=stops.value.split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<1||lines.length>100)throw Error('Enter 1 to 100 stops.');
+  return {revision,start:parse(start.value),stops:lines.map(parse)};
+ }
+ async function reload(){
+  const n=++sequence;
+  output.replaceChildren();start.value=stops.value='';ready=false;dirty=false;
+  start.disabled=stops.disabled=true;
+  message.textContent='Loading…';
+  try{
+   if(!date.value)throw Error('Select a work date.');
+   const data=token?await cloud('route',undefined,token,date.value):JSON.parse(localStorage.getItem(localKey())||'{"revision":0,"stops":[]}');
+   if(n!==sequence||!d.open)return;
+   revision=data.revision;ready=true;
+   if(data.start){start.value=format(data.start);stops.value=data.stops.map(format).join('\n');display(data);}
+   message.textContent=(token?'Server':'This device only')+' · '+data.stops.length+' stops';
+  }catch(e){if(n===sequence)message.textContent=e.message+' You can preview an unsaved route.';}
+  finally{if(n===sequence){start.disabled=stops.disabled=false;save.disabled=!ready;}}
+ }
+ start.oninput=stops.oninput=()=>{dirty=true;output.replaceChildren();message.textContent='Unsaved changes';};
+ let selected=date.value;
+ date.onchange=()=>{
+  if(dirty&&!confirm('Discard unsaved route changes?')){date.value=selected;return;}
+  selected=date.value;reload();
+ };
+ const save=button(token?'Save to server':'Save on device',async()=>{
+  try{
+   const data=read();if(!ready)return;
+   save.disabled=start.disabled=stops.disabled=date.disabled=true;
+   if(token)revision=(await cloud('saveRoute',data,token,date.value)).revision;
+   else localStorage.setItem(localKey(),JSON.stringify(data));
+   display(data);dirty=false;message.textContent=token?'Saved to server':'Saved on this device';
+   if(token&&date.value===localDay())loadToday();
+  }catch(e){message.textContent=e.message;}
+  finally{save.disabled=!ready;start.disabled=stops.disabled=date.disabled=false;}
+ });
+ controls.append(button('Plan route',()=>{try{display(read());message.textContent='Route preview';}catch(e){message.textContent=e.message;}}),save);
+ d.showModal();await reload();
+}
+
+
+const shortcuts=document.createElement('div');
+shortcuts.className='toolbar efficiencyLinks';
+shortcuts.append(button('A2B',()=>openDay()));
+shortcuts.append(button('Connections',openWireless));
+document.querySelector('#overview .cover').after(shortcuts);
+$('travel').after(button('Connections',openWireless));
+$('findStock').onclick=()=>{navigate('inventory');$('search').focus();};
+$('addStock').onclick=()=>openItem();
+
 function panelRow(icon,title,description,fn){
  const row=button('',fn);row.className='panelRow';
  const glyph=document.createElement('span'),label=document.createElement('span'),sub=document.createElement('small');
@@ -163,7 +425,8 @@ function dashboard(balances){
  watch.replaceChildren();recent.replaceChildren();
  for(const i of alerts.slice(0,3))watch.append(panelRow('triangle-alert',i.name,balances[i.sku]+' '+i.unit+' · Reorder at '+i.reorderLevel,()=>openMovement(i.sku)));
  if(alerts.length>3)watch.append(button('View all '+alerts.length+' shortages',()=>navigate('inventory',true)));
- if(!alerts.length){
+ if(!state.items.length)watch.append(panelRow('boxes','Add your first stock line','Enter your own item number and opening count',()=>openItem()));
+ else if(!alerts.length){
   const item=state.items.find(i=>i.reorderLevel===0 && balances[i.sku]===0);
   if(item)watch.append(panelRow('clipboard-list','Check opening stock','Count items and set reorder levels',()=>navigate('inventory')));
   else watch.append(panelRow('circle-check','No reorder alerts','Review inventory',()=>navigate('inventory')));
@@ -183,13 +446,24 @@ $('receive').onclick=()=>openMovement();
 $('issue').onclick=()=>{openMovement();if($('movementDialog').open)$('movementForm').elements.kind.value='issue';};
 $('quickScan').onclick=$('tabScan').onclick=()=>$('scan').click();
 $('newLine').onclick=()=>openItem();
-$('travel').hidden=!hybrid();
+$('travel').hidden=false;
 $('pageSpeedTools').hidden=!hybrid();
 $('pageSpeed').onclick=()=>callNative('pageSpeed').catch(fail);
-$('travel').onclick=()=>callNative('tools').catch(fail);
+$('travel').onclick=()=>openDay().catch(fail);
 $('homeLink').hidden=!webWorkspace;
-$('clientLink').hidden=!webWorkspace||!demo;
+$('clientLink').hidden=true;
 $('retry').onclick=()=>location.reload();
+function productMatches(item, query) {
+  const clean = value => String(value).toLowerCase()
+    .replace(/(\d)\s*[x×]\s*(?=\d)/g, '$1x')
+    .replace(/(\d)\s+(mm|cm|kg|ml)\b/g,'$1$2')
+    .replace(/[-\s]+/g,' ').trim();
+  const fields = [item.name, item.sku, item.category, item.barcode, item.nfcId].filter(Boolean);
+  const text = clean(fields.join(' '));
+  const codes = [item.sku, item.barcode, item.nfcId].filter(Boolean).map(s=>clean(s).replaceAll(' ',''));
+  return clean(query).split(' ').every(word => text.includes(word) || codes.some(code=>code.includes(word)));
+}
+
 function render() {
  const balances=C.balances(state),category=$('category').value,query=$('search').value.toLowerCase();
  $('skuCount').textContent=state.items.length;$('lowCount').textContent=state.items.filter(i=>balances[i.sku]<i.reorderLevel).length;$('recordCount').textContent=state.movements.length;
@@ -198,7 +472,7 @@ function render() {
  if($('inventory').hidden)return;
  const categories=[...new Set(state.items.map(i=>i.category))].sort();$('category').replaceChildren(new Option('All categories',''),...categories.map(c=>new Option(c,c)));$('category').value=categories.includes(category)?category:'';
  $('lowToggle').setAttribute('aria-pressed',String(lowOnly));
- const rows=state.items.filter(i=>(!lowOnly||balances[i.sku]<i.reorderLevel)&&(!category||i.category===category)&&[i.name,i.sku,i.barcode,i.category].join(' ').toLowerCase().includes(query));
+ const rows=state.items.filter(i=>(!lowOnly||balances[i.sku]<i.reorderLevel)&&(!category||i.category===category)&&productMatches(i,query));
  $('items').replaceChildren(...rows.map(i=>{
   const tr=document.createElement('tr'),name=document.createElement('td');name.textContent=i.name;const small=document.createElement('small');small.textContent=i.sku+(i.barcode?' · '+i.barcode:'');name.append(small);tr.append(name);
   [i.category,balances[i.sku],i.unit].forEach((v,n)=>{const td=document.createElement('td');td.textContent=v;if(n===1&&balances[i.sku]<i.reorderLevel)td.className='low';tr.append(td);});
@@ -216,7 +490,55 @@ function renderActivity(){
   const img=document.createElement('img');img.src=m.signature;img.alt='Acknowledgement signature by '+m.signer;div.append(info,img,button('Share receipt',()=>{if(!confirm('Share this receipt, including the signature, signer name and location, with your chosen recipient?'))return;return adapter.file('goods-'+m.id+'.html','text/html',receiptHtml(m),true);}));return div;
  }));
 }
+const stockForm=$('itemForm'), choices=document.createElement('div');
+choices.setAttribute('aria-live','polite');
+choices.style.cssText='display:grid;gap:4px;max-height:14rem;overflow:auto';
+let paired=null;
+function resetLookup(){
+ choices.replaceChildren();
+ paired=null;
+ stockForm.elements.sku.setCustomValidity('');
+}
+for(const key of ['sku','name','category']){
+ const field=stockForm.elements[key];
+ field.autocomplete='off';
+ field.addEventListener('input',()=>{
+  if(editing && key!=='category')return;
+  const fields=stockForm.elements;
+  choices.replaceChildren();
+  field.closest('label').after(choices);
+  const norm=s=>String(s||'').trim().toLowerCase();
+  const q=norm(field.value);
+  if(key==='category'){
+   if(q)for(const c of [...new Set(state.items.map(i=>i.category))].filter(c=>norm(c).includes(q)).slice(0,8)){
+    choices.append(button(c,()=>{field.value=c;choices.replaceChildren();}));
+   }
+   return;
+  }
+  if(paired && paired!==field)paired.value='';
+  resetLookup();
+  const matches=q?state.items.filter(i=>[i.name,i.sku,i.category].some(v=>norm(v).includes(q))):[];
+  const rank=i=>norm(i[key])===q?0:norm(i[key]).startsWith(q)?1:2;
+  matches.sort((a,b)=>rank(a)-rank(b));
+  const exact=matches.filter(i=>rank(i)===0);
+  const other=key==='sku'?'name':'sku';
+  if(exact.length===1 && (!fields[other].value || norm(fields[other].value)===norm(exact[0][other]))){
+   paired=fields[other];
+   paired.value=exact[0][other];
+  }
+  const existing=state.items.find(i=>norm(i.sku)===norm(fields.sku.value));
+  if(existing){
+   fields.sku.setCustomValidity('Choose the existing stock line to edit it, or enter a new code.');
+   if(!matches.includes(existing))matches.unshift(existing);
+  }
+  for(const i of matches.slice(0,8)){
+   choices.append(button(i.sku+' · '+i.name+' · '+i.category,()=>openItem(i)));
+  }
+ });
+}
 function openItem(item) {
+ resetLookup();
+ stockForm.querySelector('h2').textContent=item?'Edit stock line':'Add stock line';
  editing=item?item.sku:null;const f=$('itemForm');f.reset();
  if(item)Object.keys(item).forEach(k=>{if(f.elements[k])f.elements[k].value=item[k];});
  f.elements.sku.readOnly=!!item;
@@ -284,7 +606,34 @@ $('connect').onclick=()=>{
  $('workspace').hidden=true;$('login').hidden=false;$('register').hidden=true;statusLine();
  tell('Use your website client account. Signing in leaves your device inventory unchanged.');
 };
-$('local').onclick=()=>{if(!busy)load().catch(fail);};
+$('local').onclick=()=>{if(!busy){$('loginForm').reset();load().catch(fail);}};
+async function subscription(access){
+ const headers={Authorization:'Bearer '+access};
+ const current=await fetch('/api/billing',{headers,credentials:'omit',cache:'no-store',redirect:'error'});
+ if(current.status===404)return true;
+ if(!current.ok)throw Error('Cannot check your cloud subscription.');
+ const status=await current.json();
+ const panel=document.createElement('section');
+ panel.id='subscription';
+ const title=document.createElement('h2');title.textContent='Tracker Cloud · Test mode';panel.append(title);
+ const note=document.createElement('p');
+ note.textContent='Local use is free in the installed app. Cloud inventory and daily routes require a subscription. Test checkout does not take real payments.';
+ panel.append(note);
+ async function checkout(plan){
+  const response=await fetch('/api/billing/'+plan,{method:'POST',headers,credentials:'omit',redirect:'error'});
+  if(!response.ok){note.textContent=response.status===409?'An active plan or another checkout already exists. Reopen the same plan or sign in again.':'Checkout unavailable. Please try again later.';return;}
+  const url=new URL((await response.json()).url);
+  if(url.protocol!=='https:'||!['checkout.stripe.com','billing.stripe.com'].includes(url.hostname))throw Error('Unexpected checkout address.');
+  location.assign(url.href);
+ }
+ if(!status.ready)throw Error('Stripe test checkout is not configured on this server.');
+ if(status.active){
+  $('tools').append(button('Manage test subscription',()=>checkout('manage')));
+  return true;
+ }
+ panel.append(button('US$9.99 monthly',()=>checkout('month')),button('US$99.99 yearly',()=>checkout('year')),button('Sign out',()=>location.reload()));
+ $('login').hidden=true;$('login').after(panel);tell('Choose a test subscription.');return false;
+}
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();
  const form=e.target;
@@ -292,9 +641,10 @@ $('loginForm').onsubmit=async e=>{
   const credentials=Object.fromEntries(new FormData(form));
   form.elements.password.value='';
   const access=await cloud('login',credentials);
+  if(webWorkspace&&!await subscription(access))return;
   const doc=await cloud('load',undefined,access);
   account=credentials.email;token=access;
-  show(doc);tell('Connected. Changes save to this account. Device inventory stays separate.');
+  show(doc);navigate('overview');loadToday();tell('Connected. Changes save to this account. Device inventory stays separate.');
  });}catch(e){fail(e);}
 };
 $('reviewSync').onclick=()=>exclusive(async()=>{
@@ -323,24 +673,21 @@ $('register').onclick=async()=>{try{const f=$('loginForm'),v=Object.fromEntries(
 $('logout').onclick=()=>{
  if(busy){tell('Wait for the current operation to finish.');return;}
  generation++;token=null;state=null;preview=null;account='';
- if(webWorkspace)location.replace('/workspace/index.html');
+ if(webWorkspace)location.replace('/workspace/index.html?mode=client');
  else location.reload();
 };
 setInterval(refreshCloud,30000);
 document.addEventListener('visibilitychange',refreshCloud);
 window.addEventListener('focus',refreshCloud);
-if(!demo&&!native()){$('login').hidden=false;statusLine();tell('Sign in to access your own inventory.');}
-else{
- statusLine();
- if(!native() && !webWorkspace){
-  tell('Device connection unavailable. Your inventory has not been changed.');
-  $('retry').hidden=false;return;
- }
- try{
-  await load();
-  if(hybrid())requestAnimationFrame(()=>requestAnimationFrame(()=>{
-   window.HybridWebView?.SendRawMessage(JSON.stringify({id:'startup',action:'dashboardReady'}));
-  }));
- }catch(e){fail(e);$('retry').hidden=false;}
+if(native()){
+ $('local').textContent='Use free local inventory';
+ $('login').append($('local'));
+ $('connect').click();
+ $('storage').textContent='Stock management';
+ tell('Sign in for shared stock or work offline on this device.');
+ if(hybrid())requestAnimationFrame(()=>window.HybridWebView.SendRawMessage(JSON.stringify({id:'startup',action:'dashboardReady'})));
 }
+else if(webWorkspace){
+ $('login').hidden=false;statusLine();tell('Sign in to access your inventory.');
+}else tell('Open the Tracker workspace to sign in.');
 })();

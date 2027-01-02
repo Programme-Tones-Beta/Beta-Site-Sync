@@ -67,3 +67,40 @@ button svg{width:22px;height:22px}
  #tabs button:nth-child(2){flex:1.45}
  #tabs button:nth-child(4){flex:1.2}
 }
+
+.efficiencyLinks{margin:0 0 16px;display:flex;flex-wrap:wrap;gap:8px}
+.efficiencyLinks button{flex:auto;white-space:normal}
+.efficiencyLinks button:last-child,.efficiency button:last-child:not(section button){background:#ccfc45;color:#111b19}
+dialog.efficiency{padding:clamp(16px,4vw,28px);background:#142021;color:#f3f7f6;overflow:auto;overflow-wrap:anywhere}
+.efficiency>button:first-child{float:right}
+.efficiency small{color:#ccfc45;letter-spacing:.16em;font-size:.75rem;font-weight:700}
+.efficiency h2{clear:both;margin:12px 0;font-size:1.55rem}
+.efficiency h3{border-top:1px solid #405253;padding-top:16px;margin:18px 0 8px}
+.efficiency p{font-size:.94rem;line-height:1.45;color:#cedbd9;margin:8px 0}
+.efficiency select{width:100%;max-width:100%;margin:6px 0}
+.efficiency button{margin:4px 4px 4px 0;white-space:normal;max-width:100%;min-height:44px}
+.efficiency label{display:flex;align-items:center;gap:12px}
+.efficiency input[type=checkbox]{flex:0 0 24px;width:24px;height:24px;accent-color:#ccfc45}
+.efficiency [role=status]{color:#ccfc45}
+
+.stockFlow h3{font-size:1rem;margin:14px 0 9px;color:#ccfc45}
+.stockFlow .quick{margin:0}
+.stockFlow .moves{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stockFlow .quick button{min-height:48px;font-size:clamp(.8rem,2vw,1rem);white-space:normal}
+.stockFlow .moves button:first-child{background:#ccfc45;color:#142021}
+.stockFlow .moves button:last-child{border-color:#a4c2cc}
+
+#login{max-width:480px;margin:18px auto}
+#loginForm{display:grid;gap:14px}
+#loginForm button[type=submit],#loginForm button:first-child{background:#ccfc45;color:#111b19}
+#login #local{display:block;width:100%;margin-top:16px;white-space:normal}
+#login #local[hidden]{display:none}
+
+.dayPlan{overflow:auto;overflow-wrap:anywhere}
+.dayPlan>button:first-child{float:right}
+.dayPlan h2{clear:both;padding-top:8px}
+.dayPlan label{display:grid;gap:6px;margin-top:12px}
+.dayPlan input,.dayPlan textarea{width:100%;min-width:0}
+.dayPlan button,#overview>section:first-child button{white-space:normal;min-height:44px}
+.dayPlan strong{display:block;margin:14px 0 6px}
+#overview>section:first-child:not(.stockFlow) button{display:block;margin-top:10px}

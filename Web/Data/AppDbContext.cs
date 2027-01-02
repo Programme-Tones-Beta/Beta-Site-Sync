@@ -15,6 +15,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     {
         modelBuilder.Entity<SiteSyncTracker.Web.WorkspaceRecord>().HasKey(w => w.OwnerId);
         modelBuilder.Entity<SiteSyncTracker.Web.WorkspaceRecord>().Property(w => w.Revision).IsConcurrencyToken();
+        var routes=modelBuilder.Entity<SiteSyncTracker.Web.DayRoute>();
+        routes.ToTable("DayRoutes");
+        routes.HasKey(r=>new {r.Owner,r.Day});
+        routes.Property(r=>r.Revision).IsConcurrencyToken();
         modelBuilder.Entity<Status>().HasData(
             new Status { Id = 1, StatusName = "In Transit" },
             new Status { Id = 2, StatusName = "Delivered to Yard" },

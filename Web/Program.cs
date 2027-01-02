@@ -38,6 +38,9 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["SiteSync:BackupContainer"]
     builder.Services.AddHttpClient<SqliteBackupService>();
     builder.Services.AddHostedService(services => services.GetRequiredService<SqliteBackupService>());
 }
+builder.Services.AddHttpClient<TestBilling>(c=>c.Timeout=TimeSpan.FromSeconds(12))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
+builder.Services.AddScoped<ICloudAccess>(sp=>sp.GetRequiredService<TestBilling>());
 builder.Services.AddProblemDetails();
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -88,6 +91,13 @@ app.Use(async (context, next) =>
     }
     await next(context);
 });
+app.Use(async (ctx,next)=>{
+    if(ctx.Request.Path=="/android.html" || (ctx.Request.Path=="/" && ctx.Request.Host.Host=="app.beta-tech-sync.cloud")){
+        ctx.Response.Redirect("/workspace/index.html");
+        return;
+    }
+    await next();
+});
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseStaticFiles(new StaticFileOptions {
@@ -96,9 +106,29 @@ app.UseStaticFiles(new StaticFileOptions {
 });
 app.MapGet("/workspace", () => Results.Redirect("/workspace/index.html"));
 app.MapWorkspace();
+app.MapDayRoutes();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.MapPost("/api/billing/{plan}",async (string plan,TestBilling billing,HttpContext ctx)=>
+    await billing.Checkout(ctx,plan)).RequireAuthorization();
+app.MapGet("/api/billing",async (TestBilling billing,HttpContext ctx)=>
+    Results.Ok(new {ready=billing.Ready,active=await billing.Allowed(ctx)})).RequireAuthorization();
+app.Use(async (ctx,next)=>{
+    var path=ctx.Request.Path;
+    if(path.StartsWithSegments("/api/workspace")||path.StartsWithSegments("/api/routes")){
+        ctx.Response.Headers.CacheControl="private, no-store";
+        if(ctx.User.Identity?.IsAuthenticated!=true){ctx.Response.StatusCode=401;return;}
+        var billing=ctx.RequestServices.GetRequiredService<ICloudAccess>();
+        if(!billing.Ready){ctx.Response.StatusCode=503;return;}
+        try{
+            if(!await billing.Allowed(ctx)){ctx.Response.StatusCode=402;return;}
+        }catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException){
+            ctx.Response.StatusCode=503;return;
+        }
+    }
+    await next();
+});
 
 using (var scope = app.Services.CreateScope())
 {
@@ -182,7 +212,7 @@ app.MapPost("/api/auth/register", async (RegisterRequest request, UserManager<Id
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
-var api = app.MapGroup("/api").RequireAuthorization();
+var api = app.MapGroup("/api").RequireAuthorization("AdminOnly");
 
 api.MapGet("/statuses", async (AppDbContext db, CancellationToken cancellationToken) =>
     Results.Ok(await db.Statuses.AsNoTracking().OrderBy(status => status.Id).ToListAsync(cancellationToken)));

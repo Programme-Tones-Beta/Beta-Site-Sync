@@ -66,7 +66,7 @@ public sealed class WorkspaceTests
         using var alice=await ClientAsync(factory);
         using var bob=await ClientAsync(factory);
         var document=(await alice.GetFromJsonAsync<WorkspaceDocument>("/api/workspace"))!;
-        Assert.Equal(72,document.Items.Count);
+        Assert.Empty(document.Items);
         document.Items.Add(new StockItem {Sku="PRIVATE-ALICE",Name="Client custom stock",Category="Last minute",Unit="pcs",OpeningQuantity=10});
         using var save=await alice.PutAsJsonAsync("/api/workspace",document);
         Assert.Equal(HttpStatusCode.OK,save.StatusCode);
@@ -80,6 +80,7 @@ public sealed class WorkspaceTests
     {
         using var factory=new TestApplicationFactory();using var client=await ClientAsync(factory);
         var document=(await client.GetFromJsonAsync<WorkspaceDocument>("/api/workspace"))!;
+        document.Items.Add(new StockItem {Sku="TEST",Name="Test stock",Category="Test",Unit="pcs"});
         using var first=await client.PutAsJsonAsync("/api/workspace",document);
         Assert.Equal(HttpStatusCode.OK,first.StatusCode);
         document.Items[0].Name="Stale change";
@@ -93,6 +94,7 @@ public sealed class WorkspaceTests
     {
         using var factory=new TestApplicationFactory();using var client=await ClientAsync(factory);
         var document=(await client.GetFromJsonAsync<WorkspaceDocument>("/api/workspace"))!;
+        document.Items.Add(new StockItem {Sku="TEST",Name="Test stock",Category="Test",Unit="pcs"});
         document.Movements.Add(new GoodsMovement {Id="receipt-1",Sku=document.Items[0].Sku,Kind="receive",Quantity=4,Reference="JOB-42",Condition="accepted",Signer="Test receiver",Location="Test yard",OccurredAt=DateTimeOffset.UtcNow,RecordedAt=DateTimeOffset.UtcNow,Acknowledged=true,Signature="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAAAyCAIAAABUA0cyAAAByUlEQVR4nO2ay3LDIBAERSr//8vKIRFR2UgC9sl4+uBL7GiZrl0ZrLLv+0Zw+YougNhCweBQMDgUDA4Fg0PB4FAwOBQMDgX/U0oppURXoQwF/1HVgmmOEfybYJIcm0bLQUhJihTns+j3yGIPw5v1ZCtSgqvgZkNEZddj8eU9K2p2Enw/6/yDG+rRpTWbC77q2sDU5i696Ny2FXwfyvmvUYNk9LrLabYS3BmEp2NdN6vMbX3BQ9+kfGKya7v8mpUFT0Rp3cQOQzXz3FYTLFmknWPPDsupWUGwfHdroSEw7lRzWypYK0fdJs7QTBlq2CSC1Reg4jhJrJXwer4nPpPqxPFMeJrv1ALOv1ZtnveLVDt9SROnuvNd4V/kgGD//QbqIaJnwV2CPWfyaBMvZ7fiU/mzYP8EOx2vq/YF07l9JzgqwZ4Fw9itGGl+6GD/H3x6rrvE96k59DefPSM6ZofecozXuE0Ul/n80F2GBK8e0stQmwX7gfxfxXRnJzcP+mQuWx3JEE39XPTVqj7K7iZb78xRZSCfplZO6g7eDqPnVzJE6nswkZO9g4kQCgaHgsGhYHAoGBwKBoeCwaFgcCgYHAoGh4LBoWBwfgDSLVMmmOXUeQAAAABJRU5ErkJggg=="});
         using var first=await client.PutAsJsonAsync("/api/workspace",document);
         Assert.Equal(HttpStatusCode.OK,first.StatusCode);
@@ -114,5 +116,45 @@ public sealed class WorkspaceTests
         using var asset=await client.GetAsync("/workspace/core.js");
         Assert.Equal(HttpStatusCode.OK,asset.StatusCode);
         Assert.Contains("Shared offline inventory rules",await asset.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Route_is_private_by_day_and_account_and_requires_active_access()
+    {
+        using var factory=new TestApplicationFactory();
+        using var alice=await ClientAsync(factory);
+        using var bob=await ClientAsync(factory);
+        const string url="/api/routes/2027-01-02";
+        var plan=new Schedule(0,new RoutePoint("Start",0,0),[new RoutePoint("Depot",1,1)]);
+        Assert.Equal(HttpStatusCode.OK,(await alice.PutAsJsonAsync(url,plan)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict,(await alice.PutAsJsonAsync(url,plan)).StatusCode);
+        Assert.Empty((await bob.GetFromJsonAsync<Schedule>(url))!.Stops);
+        Assert.Empty((await alice.GetFromJsonAsync<Schedule>("/api/routes/2027-01-03"))!.Stops);
+        Assert.Equal("Depot",(await alice.GetFromJsonAsync<Schedule>(url))!.Stops.Single().Name);
+        factory.Subscribed=false;
+        foreach(string path in new[]{url,"/api/workspace"}){
+            Assert.Equal(HttpStatusCode.PaymentRequired,(await alice.GetAsync(path)).StatusCode);
+            Assert.Equal(HttpStatusCode.PaymentRequired,(await alice.PutAsJsonAsync(path,plan)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task CrossDeviceUi()
+    {
+        if(Environment.GetEnvironmentVariable("TRACKER_RUN_NODE")!="1")return;
+        using var factory=new TestApplicationFactory();
+        factory.UseKestrel();
+        using var client=factory.CreateClient();
+        var start=new System.Diagnostics.ProcessStartInfo("node"){
+            UseShellExecute=false, RedirectStandardOutput=true, RedirectStandardError=true
+        };
+        start.ArgumentList.Add(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,"../../../sync-flow.test.cjs")));
+        start.Environment["TRACKER_TEST_ORIGIN"]=client.BaseAddress!.GetLeftPart(UriPartial.Authority);
+        start.Environment.Remove("NODE_TEST_CONTEXT");
+        using var process=System.Diagnostics.Process.Start(start)!;
+        var stdout=process.StandardOutput.ReadToEndAsync();
+        var stderr=process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        Assert.True(process.ExitCode==0,(await stdout)+(await stderr));
     }
 }
