@@ -78,7 +78,7 @@ function show(doc) {
  C.validate(doc);state=doc;uncertain=false;
  const opening=$('workspace').hidden;
  $('workspace').hidden=false;$('login').hidden=true;
- if(opening){lowOnly=false;$('search').value='';$('category').value='';navigate('overview');}
+ if(opening){lowOnly=false;$('search').value='';$('codeSearch').value='';$('category').value='';navigate('overview');}
  $('retry').hidden=true;
  if(!opening)render();
  statusLine();
@@ -148,7 +148,7 @@ function navigate(page,low=false) {
  document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));
  if(page==='inventory'){
   lowOnly=low;
-  $('search').value='';$('category').value='';
+  $('search').value='';$('codeSearch').value='';$('category').value='';
  }
  render();
  window.scrollTo(0,0);
@@ -465,14 +465,14 @@ function productMatches(item, query) {
 }
 
 function render() {
- const balances=C.balances(state),category=$('category').value,query=$('search').value.toLowerCase();
+ const balances=C.balances(state),category=$('category').value,query=$('search').value.toLowerCase(),code=normalCode($('codeSearch').value);
  $('skuCount').textContent=state.items.length;$('lowCount').textContent=state.items.filter(i=>balances[i.sku]<i.reorderLevel).length;$('recordCount').textContent=state.movements.length;
  if(!$('overview').hidden)dashboard(balances);
  if(!$('activity').hidden)renderActivity();
  if($('inventory').hidden)return;
  const categories=[...new Set(state.items.map(i=>i.category))].sort();$('category').replaceChildren(new Option('All categories',''),...categories.map(c=>new Option(c,c)));$('category').value=categories.includes(category)?category:'';
  $('lowToggle').setAttribute('aria-pressed',String(lowOnly));
- const rows=state.items.filter(i=>(!lowOnly||balances[i.sku]<i.reorderLevel)&&(!category||i.category===category)&&productMatches(i,query));
+ const rows=state.items.filter(i=>(!lowOnly||balances[i.sku]<i.reorderLevel)&&(!category||i.category===category)&&productMatches(i,query)&&(!code||[i.sku,i.barcode,i.nfcId].some(v=>normalCode(v).includes(code))));
  $('items').replaceChildren(...rows.map(i=>{
   const tr=document.createElement('tr'),name=document.createElement('td');name.textContent=i.name;const small=document.createElement('small');small.textContent=i.sku+(i.barcode?' · '+i.barcode:'');name.append(small);tr.append(name);
   [i.category,balances[i.sku],i.unit].forEach((v,n)=>{const td=document.createElement('td');td.textContent=v;if(n===1&&balances[i.sku]<i.reorderLevel)td.className='low';tr.append(td);});
@@ -532,7 +532,7 @@ for(const key of ['sku','name','category']){
    if(!matches.includes(existing))matches.unshift(existing);
   }
   for(const i of matches.slice(0,8)){
-   choices.append(button(i.sku+' · '+i.name+' · '+i.category,()=>openItem(i)));
+   choices.append(button(i.name+' · '+i.sku+' · '+i.category,()=>openItem(i)));
   }
  });
 }
@@ -572,11 +572,23 @@ $('location').onclick=async()=>{try{
  coordinates=native()?await callNative('location'):await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(p=>resolve({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,timeout:20000,maximumAge:0}));
  $('gps').textContent='GPS attached: '+coordinates.latitude.toFixed(5)+', '+coordinates.longitude.toFixed(5)+' ±'+Math.round(coordinates.accuracy)+' m. Only saved with this signed record.';
  }catch(e){coordinates=null;fail(e);$('gps').textContent='GPS unavailable. Enter the handover location manually.';}};
-$('search').oninput=render;$('category').onchange=render;
+function normalCode(value){return String(value||'').toLowerCase().replace(/[-\s]+/g,'');}
+function lookupStock(byCode){
+ const name=$('search'),code=$('codeSearch');
+ const q=byCode?normalCode(code.value):name.value.trim().toLowerCase();
+ const matches=q?state.items.filter(i=>byCode?[i.sku,i.barcode,i.nfcId].some(v=>normalCode(v)===q):i.name.trim().toLowerCase()===q):[];
+ const match=matches.length===1?matches[0]:null;
+ if(byCode)name.value=match?.name||'';
+ else code.value=match?.sku||'';
+ render();
+}
+$('search').oninput=()=>lookupStock(false);
+$('codeSearch').oninput=()=>lookupStock(true);
+$('category').onchange=render;
 $('add').onclick=()=>openItem();$('movement').onclick=()=>openMovement();$('reload').onclick=()=>load().catch(fail);
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('scanDialog').onclose=()=>{if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;};
-function scanned(value){navigate('inventory');$('search').value=value;const item=state.items.find(i=>i.sku===value||i.barcode===value);render();if(item)openMovement(item.sku);else tell('Code read: '+value+'. No matching item yet. Add an item and place this code in its barcode / NFC ID field.');}
+function scanned(value){navigate('inventory');$('codeSearch').value=value;lookupStock(true);const item=state.items.find(i=>i.sku===value||i.barcode===value);render();if(item)openMovement(item.sku);else tell('Code read: '+value+'. No matching item yet. Add an item and place this code in its barcode / NFC ID field.');}
 $('scan').onclick=async()=>{try{
  if(native()){scanned(await callNative('scan'));return;}
  if(!('BarcodeDetector' in window))throw Error('Camera decoding is unavailable in this browser. Use an Android app or a USB/Bluetooth scanner, or enter the code.');

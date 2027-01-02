@@ -104,3 +104,6 @@ dialog.efficiency{padding:clamp(16px,4vw,28px);background:#142021;color:#f3f7f6;
 .dayPlan button,#overview>section:first-child button{white-space:normal;min-height:44px}
 .dayPlan strong{display:block;margin:14px 0 6px}
 #overview>section:first-child:not(.stockFlow) button{display:block;margin-top:10px}
+
+.filters.stockLookup{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:12px}
+.filters.stockLookup input,.filters.stockLookup select{width:100%;min-width:0}
