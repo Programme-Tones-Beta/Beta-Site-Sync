@@ -48,6 +48,13 @@ public sealed class StockWorkspacePage : ContentPage
             object? result=action switch
             {
                 "pageSpeed"=>await MainThread.InvokeOnMainThreadAsync(OpenPageSpeedAsync),
+                "directions"=>await MainThread.InvokeOnMainThreadAsync(async ()=>{
+                    var link=new Uri(root.GetProperty("payload").GetString()!);
+                    if(link.Scheme!="https" || link.Host!="www.google.com" || link.AbsolutePath!="/maps/dir/") throw new ArgumentException("Invalid directions.");
+                    return await Launcher.Default.OpenAsync(link);
+                }),
+                "network"=>Wireless.Network(),
+                "ble"=>await MainThread.InvokeOnMainThreadAsync(Wireless.Scan),
                 "tools"=>await MainThread.InvokeOnMainThreadAsync(OpenToolsAsync),
                 "cloud"=>await CloudAsync(root.GetProperty("payload")),
                 "load"=>await (Interlocked.Exchange(ref _initialLoad, null) ?? ReadStockAsync()),
@@ -88,16 +95,22 @@ public sealed class StockWorkspacePage : ContentPage
     private static async Task<object> CloudAsync(JsonElement input)
     {
         var operation = input.GetProperty("operation").GetString();
+        string RoutePath(){
+            var day=DateOnly.ParseExact(input.GetProperty("day").GetString()!,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+            return "/api/routes/"+day.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture);
+        }
         using var message = operation switch
         {
             "login" => new HttpRequestMessage(HttpMethod.Post, "/login"),
+            "route" => new HttpRequestMessage(HttpMethod.Get, RoutePath()),
+            "saveRoute" => new HttpRequestMessage(HttpMethod.Put, RoutePath()),
             "load" => new HttpRequestMessage(HttpMethod.Get, "/api/workspace"),
             "save" => new HttpRequestMessage(HttpMethod.Put, "/api/workspace"),
             _ => throw new ArgumentException("Unknown workspace request.")
         };
         if (operation != "login")
             message.Headers.Authorization = new("Bearer", input.GetProperty("token").GetString());
-        if (operation != "load")
+        if (operation != "load" && operation != "route")
             message.Content = new StringContent(input.GetProperty("body").GetRawText(), System.Text.Encoding.UTF8, "application/json");
         using var response = await Cloud.SendAsync(message);
         var status = (int)response.StatusCode;
@@ -109,7 +122,9 @@ public sealed class StockWorkspacePage : ContentPage
 
     private async Task<bool> OpenToolsAsync()
     {
-        await Navigation.PushAsync(new MainPage());
+        var page=new MainPage();
+        await Navigation.PushAsync(page);
+        await page.ShowManagerAsync();
         return true;
     }
 

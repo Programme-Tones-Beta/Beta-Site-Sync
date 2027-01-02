@@ -6,7 +6,7 @@ layout: default
 
 # SiteSync Tracker
 
-Record a delivery, check stock by location and see who took a tool on site. [Try the interactive demo](https://beta-tech-sync.cloud) with sample inventory.
+Record a delivery, check stock by location and see who took a tool on site. [Sign in to Tracker](https://app.beta-tech-sync.cloud/workspace/index.html).
 
 ## Get started
 

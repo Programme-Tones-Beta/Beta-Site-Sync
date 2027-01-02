@@ -45,7 +45,7 @@ public sealed class ApiTests : IClassFixture<TestApplicationFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
     [Fact]
-    public async Task Registered_user_can_sign_in_and_read_but_cannot_write_inventory()
+    public async Task Registered_user_can_sign_in_but_cannot_access_legacy_shared_inventory()
     {
         var email = $"release-{Guid.NewGuid():N}@example.com";
         const string password = "Release-Test-Password-123!";
@@ -62,7 +62,7 @@ public sealed class ApiTests : IClassFixture<TestApplicationFactory>
         using var read = new HttpRequestMessage(HttpMethod.Get, "/api/inventory");
         read.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var inventory = await _client.SendAsync(read);
-        Assert.Equal(HttpStatusCode.OK, inventory.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, inventory.StatusCode);
 
         using var write = new HttpRequestMessage(HttpMethod.Post, "/api/inventory");
         write.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);

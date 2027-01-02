@@ -103,9 +103,7 @@ public sealed class WorkspaceStore
 
     private async Task<WorkspaceDocument> CreateInitialWorkspaceAsync()
     {
-        using var stream = await FileSystem.OpenAppPackageFileAsync("InventoryUi/catalog.json");
-        var items = await JsonSerializer.DeserializeAsync<List<StockItem>>(stream, WorkspaceRules.Json)
-            ?? throw new InvalidOperationException("The stock catalogue is missing.");
+        var items = new List<StockItem>();
         await _legacy.InitializeAsync();
         foreach (var row in await _legacy.GetItemsAsync())
         {

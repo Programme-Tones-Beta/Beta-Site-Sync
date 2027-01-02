@@ -1,7 +1,7 @@
   <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>2.1.0</Version>
+    <Version>2.1.2</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SiteSyncTracker.Web</RootNamespace>
@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <Compile Include="../Workspace/*.cs" Link="Workspace/%(Filename)%(Extension)" />
-    <Content Include="../InventoryUi/**/*" Link="InventoryUi/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../InventoryUi/**/*" Exclude="../InventoryUi/catalog.json;../InventoryUi/tests/**" Link="InventoryUi/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

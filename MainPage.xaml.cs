@@ -5,6 +5,7 @@ namespace SiteSyncTracker;
 
 public partial class MainPage : ContentPage
 {
+    internal Task ShowManagerAsync() => DashboardScroll.ScrollToAsync(ManagerHeading,ScrollToPosition.Start,false);
     private const string TravelStartKey = "work_travel_start";
     private const string TravelDestinationKey = "work_travel_destination";
     private readonly InventoryService _inventoryService;
@@ -58,7 +59,7 @@ public partial class MainPage : ContentPage
         var destination = TravelDestination.Text?.Trim();
         if (string.IsNullOrEmpty(start) || string.IsNullOrEmpty(destination))
         {
-            await DisplayAlertAsync("Work travel plan", "Enter both Point A and Point B.", "OK");
+            await DisplayAlertAsync("A2B", "Enter both Point A and Point B.", "OK");
             return;
         }
 
@@ -66,7 +67,7 @@ public partial class MainPage : ContentPage
             $"&origin={Uri.EscapeDataString(start)}&destination={Uri.EscapeDataString(destination)}";
         if (directionsUrl.Length > 2048)
         {
-            await DisplayAlertAsync("Work travel plan", "Shorten the addresses and try again.", "OK");
+            await DisplayAlertAsync("A2B", "Shorten the addresses and try again.", "OK");
             return;
         }
 
@@ -82,7 +83,7 @@ public partial class MainPage : ContentPage
             System.Diagnostics.Debug.WriteLine(ex);
         }
 
-        await DisplayAlertAsync("Work travel plan", "Couldn't open Google Maps on this device.", "OK");
+        await DisplayAlertAsync("A2B", "Couldn't open Google Maps on this device.", "OK");
     }
 
     private async void OnStatusCardTapped(object? sender, TappedEventArgs e)

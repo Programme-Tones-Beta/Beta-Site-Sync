@@ -15,9 +15,7 @@ public static class WorkspaceEndpoints
             var owner = user.FindFirstValue(ClaimTypes.NameIdentifier)!;
             var record = await db.Workspaces.AsNoTracking().SingleOrDefaultAsync(w=>w.OwnerId==owner);
             if (record is not null) return Results.Content(record.DataJson,"application/json");
-            var path=Path.Combine(AppContext.BaseDirectory,"InventoryUi","catalog.json");
-            var items=JsonSerializer.Deserialize<List<StockItem>>(await File.ReadAllTextAsync(path),WorkspaceRules.Json)!;
-            return Results.Json(new WorkspaceDocument { Items=items },WorkspaceRules.Json);
+            return Results.Json(new WorkspaceDocument(),WorkspaceRules.Json);
         }).RequireAuthorization();
 
         app.MapPut("/api/workspace", async (WorkspaceDocument input, ClaimsPrincipal user, AppDbContext db) =>
